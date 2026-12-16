@@ -538,7 +538,10 @@ if __name__ == "__main__":
         )
         if data is not None:
             target_track_ids.append(data["InputHalos/HBTplus/TrackId"])
-    target_track_ids = np.concatenate(target_track_ids)
+    if len(target_track_ids) > 0:
+        target_track_ids = np.concatenate(target_track_ids)
+    else:
+        target_track_ids = np.empty(0, dtype=np.int64)
     track_ids = psort.parallel_unique(
         target_track_ids, comm=comm, repartition_output=True
     )

@@ -51,6 +51,8 @@ def load_particle_data(snap_basename, membership_basename, load_gas, comm):
         snap_filename, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm
     )
     particle_data["PartType4/ParticleIDs"] = file.read("PartType4/ParticleIDs")
+    if particle_data["PartType4/ParticleIDs"] is None:
+        particle_data["PartType4/ParticleIDs"] = np.zeros(0, dtype=np.int64)
     if load_gas:
         particle_data["PartType0/ParticleIDs"] = file.read("PartType0/ParticleIDs")
 
@@ -62,6 +64,8 @@ def load_particle_data(snap_basename, membership_basename, load_gas, comm):
         membership_filenames, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm
     )
     particle_data["PartType4/GroupNr_bound"] = file.read("PartType4/GroupNr_bound")
+    if particle_data["PartType4/GroupNr_bound"] is None:
+        particle_data["PartType4/GroupNr_bound"] = np.zeros(0, dtype=np.int64)
     if load_gas:
         particle_data["PartType0/GroupNr_bound"] = file.read("PartType0/GroupNr_bound")
 
@@ -256,7 +260,7 @@ if __name__ == "__main__":
         args.output_basename.format(snap_nr=args.final_snap_nr) + ".{file_nr}.hdf5"
     )
     if comm_rank == 0:
-        output_dir = os.path.dirname(output_filename)
+        output_dir = os.path.dirname(os.path.abspath(output_filename))
         os.makedirs(output_dir, exist_ok=True)
     comm.barrier()
 

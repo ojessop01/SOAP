@@ -198,7 +198,7 @@ with h5py.File(filename, "r") as file:
         prop_times = {i: [] for i in range(n_bin)}
         prop_names = []
 
-        prop_calculation_time = 0 * halo_prop_times["bound_subhalo_final_time"]
+        prop_calculation_time = 0 * process_time
         for k in file[group_name]:
             if "_time" not in k:
                 continue
@@ -258,7 +258,12 @@ for i in range(n_bin):
     for halo_prop in halo_props:
         final_time = halo_prop_times[halo_prop + "_final_time"][mask]
         sum_calc_time = total_prop_calculation_time[halo_prop][mask]
-        frac = 1 - np.mean(sum_calc_time / final_time)
+        valid = final_time > 0
+        frac = (
+            1 - np.mean(sum_calc_time[valid] / final_time[valid])
+            if np.any(valid)
+            else 0.0
+        )
         fracs.append(frac)
 
     x = np.arange(len(halo_props))
