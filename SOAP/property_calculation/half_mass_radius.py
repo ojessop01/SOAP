@@ -9,153 +9,141 @@ distribution.
 We put this in a separate file to facilitate unit testing.
 """
 
+from typing import Optional
 import numpy as np
 import unyt
 
 
-def get_half_weight_radius(
-    radius: unyt.unyt_array, weights: unyt.unyt_array, total_weight: unyt.unyt_quantity
-) -> unyt.unyt_quantity:
+def _half_weight_from_sorted(
+    sorted_radius: np.ndarray,
+    sorted_weights: np.ndarray,
+    total_weight_val: float,
+) -> float:
     """
-    Get the radius that encloses half of the total weight of the given particle distribution.
-
-    We obtain the half weight radius by sorting the particles on radius and then computing
-    the cumulative weight profile from this. We then determine in which "bin" the cumulative
-    weight profile intersects the target half weight value and obtain the corresponding
-    radius from linear interpolation.
-
-    Parameters:
-     - radius: unyt.unyt_array
-       Radii of the particles.
-     - weight: unyt.unyt_array
-       Weight of individual particles.
-     - total_weight: unyt.unyt_quantity
-       Total weight of the particles. Should be weights.sum(). We pass this on as an argument
-       because this value might already have been computed before. If it was not, then
-       computing it in the function call is still an efficient way to do this.
-
-    Returns the radius that encloses half of the summed weight, defined as the radius
-    at which the cumulative weight profile reaches 0.5 * total_weight.
+    Pure-NumPy core: find half-weight radius given radii and weights already
+    sorted by ascending radius.
     """
-    if total_weight == 0.0 * total_weight.units or len(weights) < 1:
-        return 0.0 * radius.units
+    if total_weight_val == 0.0 or sorted_weights.shape[0] < 1:
+        return 0.0
 
-    target_weight = 0.5 * total_weight
+    target_weight = 0.5 * total_weight_val
+    cumulative_weights = np.cumsum(sorted_weights, dtype=np.float64)
 
-    isort = np.argsort(radius)
-    sorted_radius = radius[isort]
-
-    # Compute sum in double precision to avoid numerical overflow due to
-    # weird unit conversions in unyt
-    cumulative_weights = weights[isort].cumsum(dtype=np.float64)
-
-    # Consistency check.
-    # np.sum() and np.cumsum() use different orders, so we have to allow for
-    # some small difference.
-    if cumulative_weights[-1] < 0.998 * total_weight:
+    if cumulative_weights[-1] < 0.998 * total_weight_val:
         raise RuntimeError(
             "Weights sum up to less than the given total weight value:"
             f" cumulative_weights[-1] = {cumulative_weights[-1]},"
-            f" total_weights = {total_weight}!"
+            f" total_weights = {total_weight_val}!"
         )
 
-    # Find the intersection point, abd if that is the first bin, set the lower limits to 0.
-    ihalf = np.argmax(cumulative_weights >= target_weight)
+    ihalf = int(np.searchsorted(cumulative_weights, target_weight, side="left"))
     if ihalf == 0:
-        rmin = 0.0 * radius.units
-        WeightMin = 0.0 * weights.units
+        rmin = 0.0
+        wmin = 0.0
     else:
-        rmin = sorted_radius[ihalf - 1]
-        WeightMin = cumulative_weights[ihalf - 1]
-    rmax = sorted_radius[ihalf]
-    WeightMax = cumulative_weights[ihalf]
+        rmin = float(sorted_radius[ihalf - 1])
+        wmin = float(cumulative_weights[ihalf - 1])
+    rmax = float(sorted_radius[ihalf])
+    wmax = float(cumulative_weights[ihalf])
 
-    # Now get the radius by linearly interpolating. If the bin edges coincide
-    # (two particles at exactly the same radius) then we simply take that radius
-    if WeightMin == WeightMax:
+    if wmin == wmax:
         half_weight_radius = 0.5 * (rmin + rmax)
     else:
-        half_weight_radius = rmin + (target_weight - WeightMin) / (
-            WeightMax - WeightMin
-        ) * (rmax - rmin)
+        half_weight_radius = rmin + (target_weight - wmin) / (wmax - wmin) * (
+            rmax - rmin
+        )
 
-    # Consistency check.
-    # We cannot use '>=', since equality would happen if half_mass_radius == 0.
-    if half_weight_radius > sorted_radius[-1]:
+    if half_weight_radius > float(sorted_radius[-1]):
         raise RuntimeError(
             "Half weight radius larger than input radii:"
             f" half_mass_radius = {half_weight_radius},"
             f" sorted_radius[-1] = {sorted_radius[-1]}!"
-            f" ihalf = {ihalf}, Npart = {len(radius)},"
+            f" ihalf = {ihalf}, Npart = {len(sorted_radius)},"
             f" target_weight = {target_weight},"
             f" rmin = {rmin}, rmax = {rmax},"
-            f" WeightMin = {WeightMin}, WeightMax = {WeightMax},"
-            f" sorted_radius = {sorted_radius},"
-            f" cumulative_weights = {cumulative_weights}"
+            f" WeightMin = {wmin}, WeightMax = {wmax}"
         )
 
     return half_weight_radius
 
 
-def get_half_mass_radius(
-    radius: unyt.unyt_array, mass: unyt.unyt_array, total_mass: unyt.unyt_quantity
+def get_half_weight_radius(
+    radius: unyt.unyt_array,
+    weights: unyt.unyt_array,
+    total_weight: unyt.unyt_quantity,
+    isort: Optional[np.ndarray] = None,
 ) -> unyt.unyt_quantity:
     """
-    Get the half mass radius of the given particle distribution.
-
-    We obtain the half mass radius by sorting the particles on radius and then computing
-    the cumulative mass profile from this. We then determine in which "bin" the cumulative
-    mass profile intersects the target half mass value and obtain the corresponding
-    radius from linear interpolation.
+    Get the radius that encloses half of the total weight of the given particle distribution.
 
     Parameters:
      - radius: unyt.unyt_array
        Radii of the particles.
-     - mass: unyt.unyt_array
-       Mass of the particles.
-     - total_mass: unyt.unyt_quantity
-       Total mass of the particles. Should be mass.sum(). We pass this on as an argument
-       because this value might already have been computed before. If it was not, then
-       computing it in the function call is still an efficient way to do this.
+     - weights: unyt.unyt_array
+       Weight of individual particles.
+     - total_weight: unyt.unyt_quantity
+       Total weight of the particles. Should be weights.sum().
+     - isort: np.ndarray or None
+       Optional precomputed argsort of `radius`.
 
-    Returns the half mass radius, defined as the radius at which the cumulative mass profile
-    reaches 0.5 * total_mass.
+    Returns the radius that encloses half of the summed weight.
     """
-    return get_half_weight_radius(radius, mass, total_mass)
+    reg = radius.units.registry
+    total_val = float(total_weight.to_value(weights.units))
+    if total_val == 0.0 or len(weights) < 1:
+        return unyt.unyt_quantity(0.0, units=radius.units, registry=reg)
+
+    r_val = np.asarray(radius.value, dtype=np.float64)
+    w_val = np.asarray(weights.value, dtype=np.float64)
+    if isort is None:
+        isort = np.argsort(r_val)
+    val = _half_weight_from_sorted(r_val[isort], w_val[isort], total_val)
+    return unyt.unyt_quantity(val, units=radius.units, registry=reg)
+
+
+def get_half_mass_radius(
+    radius: unyt.unyt_array,
+    mass: unyt.unyt_array,
+    total_mass: unyt.unyt_quantity,
+    isort: Optional[np.ndarray] = None,
+) -> unyt.unyt_quantity:
+    """
+    Get the half mass radius of the given particle distribution.
+    """
+    return get_half_weight_radius(radius, mass, total_mass, isort=isort)
 
 
 def get_half_light_radius(
     radius: unyt.unyt_array,
     band_luminosity: unyt.unyt_array,
     total_band_luminosites: unyt.unyt_array,
-) -> unyt.unyt_quantity:
+    isort: Optional[np.ndarray] = None,
+) -> unyt.unyt_array:
     """
     Get the half light radius of the given particle distribution for the 9 GAMA
-    bands.
-
-    We obtain the half light radius by sorting the particles on radius and then computing
-    the cumulative light profile from this. We then determine in which "bin" the cumulative
-    light profile intersects the target half light value and obtain the corresponding
-    radius from linear interpolation.
-
-    Parameters:
-     - radius: unyt.unyt_array
-       Radii of the particles.
-     - band_luminosity: unyt.unyt_array
-       Luminosity of the particles in each GAMA band.
-     - total_band_luminosites: unyt.unyt_array
-       Total luminosisty of the particles in each GAMA band. Should be luminosity.sum(axis=0).
-       We pass this on as an argument because this value might already have been computed before.
-       If it was not, then computing it in the function call is still an efficient way to do this.
-
-    Returns the half light radius, defined as the radius at which the cumulative mass profile
-    reaches 0.5 * total_luminosity, for each GAMA band.
+    bands. Sorts `radius` once and reuses the ordering across all bands.
     """
-    half_light_radii = np.zeros(total_band_luminosites.shape[0]) * radius.units
-    for i_band, (luminosity, total_luminosity) in enumerate(
-        zip(band_luminosity.T, total_band_luminosites)
-    ):
-        half_light_radii[i_band] = get_half_weight_radius(
-            radius, luminosity, total_luminosity
+    reg = radius.units.registry
+    n_bands = total_band_luminosites.shape[0]
+    out = np.zeros(n_bands, dtype=np.float64)
+
+    if len(radius) < 1:
+        return unyt.unyt_array(out, units=radius.units, registry=reg)
+
+    r_val = np.asarray(radius.value, dtype=np.float64)
+    lum_val = np.asarray(band_luminosity.value, dtype=np.float64)
+    tot_val = np.asarray(
+        total_band_luminosites.to_value(band_luminosity.units), dtype=np.float64
+    )
+
+    if isort is None:
+        isort = np.argsort(r_val)
+    sorted_r = r_val[isort]
+    sorted_lum = lum_val[isort]
+
+    for i_band in range(n_bands):
+        out[i_band] = _half_weight_from_sorted(
+            sorted_r, sorted_lum[:, i_band], float(tot_val[i_band])
         )
-    return half_light_radii
+
+    return unyt.unyt_array(out, units=radius.units, registry=reg)

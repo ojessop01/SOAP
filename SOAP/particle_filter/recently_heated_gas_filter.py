@@ -133,6 +133,8 @@ class RecentlyHeatedGasFilter:
             z_limit = z_limit.value
 
         self.a_limit = 1.0 / (1.0 + z_limit) * unyt.dimensionless
+        self._a_limit_val = float(self.a_limit.value)
+        self._temp_cache = {}
         self.metadata = {
             "delta_time_in_Myr": delta_time.to("Myr").value,
             "a_limit": self.a_limit.value,
@@ -167,9 +169,19 @@ class RecentlyHeatedGasFilter:
         """
         if not self.initialised:
             raise RuntimeError("RecentlyHeatedGasFilter was not initialised")
-        mask = lastAGNfeedback >= self.a_limit
+        mask = lastAGNfeedback.value >= self._a_limit_val
         if self.use_AGN_delta_T:
-            mask = mask & (temperature >= self.Tmin) & (temperature <= self.Tmax)
+            t_units = temperature.units
+            bounds = self._temp_cache.get(t_units)
+            if bounds is None:
+                bounds = (
+                    float(self.Tmin.to_value(t_units)),
+                    float(self.Tmax.to_value(t_units)),
+                )
+                self._temp_cache[t_units] = bounds
+            tmin_val, tmax_val = bounds
+            t_val = temperature.value
+            mask = mask & (t_val >= tmin_val) & (t_val <= tmax_val)
         return mask
 
     def get_metadata(self):

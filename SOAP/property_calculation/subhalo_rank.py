@@ -44,16 +44,17 @@ def compute_subhalo_rank(host_id, subhalo_mass, comm):
     host_id = psort.fetch_elements(host_id, order, comm=comm)
     del order
 
-    # Allocate storage for subhalo rank
-    subhalo_rank = -np.ones(nr_local_subhalos, dtype=np.int32)
-
     # Find ranges of subhalos in the same host and assign ranks by mass within this MPI rank
     unique_host, offset, count = np.unique(
         host_id, return_counts=True, return_index=True
     )
     del host_id
-    for i, n in zip(offset, count):
-        subhalo_rank[i : i + n] = np.arange(n, dtype=np.int32)
+    if nr_local_subhalos > 0:
+        subhalo_rank = (
+            np.arange(nr_local_subhalos, dtype=np.int64) - np.repeat(offset, count)
+        ).astype(np.int32)
+    else:
+        subhalo_rank = np.empty(0, dtype=np.int32)
     assert np.all(subhalo_rank >= 0)
 
     # Find the last host ID on each rank and the number of subhalos it contains

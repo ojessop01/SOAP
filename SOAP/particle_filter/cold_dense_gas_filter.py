@@ -46,6 +46,8 @@ class ColdDenseGasFilter:
         """
         self.maximum_temperature = maximum_temperature
         self.minimum_hydrogen_number_density = minimum_hydrogen_number_density
+        self.minimum_mass_density = minimum_hydrogen_number_density * unyt.mh
+        self._threshold_cache = {}
         self.initialised = initialised
         self.metadata = {
             "maximum_temperature_in_K": maximum_temperature.to("K").value,
@@ -70,11 +72,15 @@ class ColdDenseGasFilter:
         """
         if not self.initialised:
             raise RuntimeError("ColdDenseGasFilter was not initialised")
-        hydrogen_number_density = mass_density / unyt.mh
-        return (temperature < self.maximum_temperature.to(temperature.units)) & (
-            hydrogen_number_density
-            > self.minimum_hydrogen_number_density.to(hydrogen_number_density.units)
-        )
+        key = (temperature.units, mass_density.units)
+        thresholds = self._threshold_cache.get(key)
+        if thresholds is None:
+            t_max_val = float(self.maximum_temperature.to_value(temperature.units))
+            rho_min_val = float(self.minimum_mass_density.to_value(mass_density.units))
+            thresholds = (t_max_val, rho_min_val)
+            self._threshold_cache[key] = thresholds
+        t_max_val, rho_min_val = thresholds
+        return (temperature.value < t_max_val) & (mass_density.value > rho_min_val)
 
     def get_metadata(self):
         return self.metadata
