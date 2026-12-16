@@ -312,6 +312,7 @@ def compute_halo_properties(args=None):
     )
     inclusive_radii_kpc = []
     exclusive_radii_kpc = []
+    exclusive_radii_filters = {}
     for variation in aperture_variations:
         # We don't consider this for apertures defined based on properties
         if "radius_in_kpc" not in aperture_variations[variation]:
@@ -319,7 +320,11 @@ def compute_halo_properties(args=None):
         if aperture_variations[variation]["inclusive"]:
             inclusive_radii_kpc.append(aperture_variations[variation]["radius_in_kpc"])
         else:
-            exclusive_radii_kpc.append(aperture_variations[variation]["radius_in_kpc"])
+            radius_kpc = aperture_variations[variation]["radius_in_kpc"]
+            exclusive_radii_kpc.append(radius_kpc)
+            exclusive_radii_filters[radius_kpc] = aperture_variations[variation].get(
+                "filter", "basic"
+            )
     assert inclusive_radii_kpc == sorted(inclusive_radii_kpc)
     assert exclusive_radii_kpc == sorted(exclusive_radii_kpc)
 
@@ -368,6 +373,7 @@ def compute_halo_properties(args=None):
                     category_filter,
                     aperture_variations[variation].get("filter", "basic"),
                     exclusive_radii_kpc,
+                    radii_filters=exclusive_radii_filters,
                 )
             )
 
@@ -428,13 +434,16 @@ def compute_halo_properties(args=None):
         )
     )
     projected_radii_kpc = []
+    projected_radii_filters = {}
     for variation in projected_aperture_variations:
         # We don't consider this for apertures defined based on properties
         if "radius_in_kpc" not in projected_aperture_variations[variation]:
             continue
-        projected_radii_kpc.append(
-            projected_aperture_variations[variation]["radius_in_kpc"]
-        )
+        radius_kpc = projected_aperture_variations[variation]["radius_in_kpc"]
+        projected_radii_kpc.append(radius_kpc)
+        projected_radii_filters[radius_kpc] = projected_aperture_variations[
+            variation
+        ].get("filter", "basic")
     assert projected_radii_kpc == sorted(projected_radii_kpc)
     # Add the apertures defined with fixed physical radii
     for variation in projected_aperture_variations:
@@ -451,6 +460,7 @@ def compute_halo_properties(args=None):
                 category_filter,
                 projected_aperture_variations[variation].get("filter", "basic"),
                 projected_radii_kpc,
+                radii_filters=projected_radii_filters,
             )
         )
     # Add the apertures based on SOAP properties
@@ -475,6 +485,7 @@ def compute_halo_properties(args=None):
                 category_filter,
                 projected_aperture_variations[variation].get("filter", "basic"),
                 projected_radii_kpc,
+                radii_filters=projected_radii_filters,
             )
         )
 
