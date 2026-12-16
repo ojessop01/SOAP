@@ -185,7 +185,9 @@ def read_gadget4_catalogue(comm, basename, a_unit, registry, boxsize):
         "Subhalo/SubhaloLen",
         "Subhalo/SubhaloGroupNr",
     )
-    subtab = phdf5.MultiFile(group_format_string, file_nr_attr=("Header", "NumFiles"))
+    subtab = phdf5.MultiFile(
+        group_format_string, file_nr_attr=("Header", "NumFiles"), comm=comm
+    )
     data = subtab.read(datasets)
 
     # Assign indexes to the subhalos
