@@ -185,6 +185,11 @@ def find_SO_radius_and_mass(
     r2 = ordered_radius[i]
     M1 = cumulative_mass[i - 1]
     M2 = cumulative_mass[i]
+    # if r1==r2 at the crossing (e.g. a negative mass neutrino at the same
+    # radius), the density drops below the threshold exactly at r1
+    if r1 == r2 and above_mask[i - 1] and not above_mask[i]:
+        SO_volume = 4.0 / 3.0 * np.pi * r1**3
+        return r1, SO_volume * reference_density, SO_volume
     # deal with the pathological case where r1==r2
     # we also need an interval where the density intersects
     while r1 == r2 or (above_mask[i - 1] == above_mask[i]):
@@ -353,6 +358,10 @@ class SOParticleData:
         density = self.shared.density
         nr_parts = self.shared.nr_parts
 
+        self.SO_r = 0.0 * ordered_radius.units
+        self.SO_mass = 0.0 * cumulative_mass.units
+        self.SO_volume = 0.0 * ordered_radius.units**3
+
         # Check if we ever reach the density threshold
         if reference_density > 0:
             if nr_parts > 0:
@@ -376,8 +385,11 @@ class SOParticleData:
                 else:
                     i = np.argmax(outside_radius)
                     if i == 0:
-                        # we only have particles in the centre, so we cannot interpolate
-                        self.SO_mass = cumulative_mass[i]
+                        # no particles inside the radius: interpolate linearly
+                        # from 0 to the first particle, as in find_SO_radius_and_mass()
+                        self.SO_mass = cumulative_mass[0] * (
+                            self.SO_r / ordered_radius[0]
+                        ).to("dimensionless")
                     else:
                         r1 = ordered_radius[i - 1]
                         r2 = ordered_radius[i]
@@ -2660,6 +2672,8 @@ class SOParticleData:
         total mass due to the average neutrino density inside the SO volume.
         """
         if self.Nnu == 0:
+            if self.cosmology["nu_density"] > 0:
+                return self.cosmology["nu_density"] * self.SO_volume
             return None
         return (
             self.get_dataset("PartType6/Masses")[self.nu_selection]
@@ -2671,6 +2685,11 @@ class SOParticleData:
         # This is a higher degree polynomial fit than was used in Wang+23
         # Obtained by fitting R1-concentration radius for 1<c<1000
         polynomial = [-79.71, -222.46, -250.14, -140.17, -43.59, -5.07]
+        # log10 is undefined for R1 <= 0 (possible with negative neutrino
+        # masses). R1 -> 0 is the most concentrated limit, where the
+        # polynomial is clamped to the upper cap below.
+        if R1 <= 0:
+            return unyt.unyt_quantity(10**3, dtype=np.float32, units="dimensionless")
         c = 0
         for i, b in enumerate(polynomial[::-1]):
             # Ensure scale factors have been removed
@@ -3622,6 +3641,10 @@ class SOProperties(HaloProperty):
             physical_radius = unyt.unyt_quantity(
                 self.physical_radius_mpc, units=unyt.Mpc, registry=registry
             )
+            if physical_radius > search_radius:
+                raise SearchRadiusTooSmallError(
+                    "Search radius is smaller than SO radius"
+                )
             try:
                 SO_exists = part_props.compute_SO_radius_and_mass(
                     self.reference_density, physical_radius

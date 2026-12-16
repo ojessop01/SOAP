@@ -271,7 +271,8 @@ class SharedHaloParticleData:
             self.nu_mass = numass
             self.nu_radius = nur
             self.nu_softening = (
-                np.ones_like(nur) * self.softening_of_parttype["PartType6"]
+                np.ones(nur.shape, dtype=np.float64)
+                * self.softening_of_parttype["PartType6"]
             )
             all_mass = np.concatenate([self.mass, numass / unyt.dimensionless])
             all_r = np.concatenate([self.radius, nur])
@@ -300,7 +301,12 @@ class SharedHaloParticleData:
         # Note that because of the definition of the halo centre, the first
         # particle *should* be at r=0. We need to manually exclude it, in case round
         # off error places it at a very small non-zero radius.
-        nskip = max(1, np.argmax(ordered_radius > 0.0 * ordered_radius.units))
+        positive = ordered_radius > 0.0 * ordered_radius.units
+        if np.any(positive):
+            nskip = max(1, np.argmax(positive))
+        else:
+            # all particles are at r=0, so we cannot compute a density
+            nskip = len(ordered_radius)
         self.ordered_radius = ordered_radius[nskip:]
         self.cumulative_mass = cumulative_mass[nskip:]
         self.nr_parts = len(self.ordered_radius)
