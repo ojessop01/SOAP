@@ -827,8 +827,14 @@ class ParameterFile:
         """
         Returns a bool indicating if BoundSubhalo/EncloseRadius is enabled
         """
-        return self.parameters["SubhaloProperties"]["properties"].get(
-            "EncloseRadius", False
+        if "SubhaloProperties" in self.property_filters:
+            return bool(
+                self.property_filters["SubhaloProperties"].get("EncloseRadius", False)
+            )
+        return bool(
+            self.parameters.get("SubhaloProperties", {})
+            .get("properties", {})
+            .get("EncloseRadius", False)
         )
 
     def get_cold_dense_params(self) -> Dict:

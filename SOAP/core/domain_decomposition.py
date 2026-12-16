@@ -39,7 +39,7 @@ def peano_decomposition(boxsize, local_halo, nr_chunks, comm, separate_chunks):
         n_bound_threshold = separate_chunks[-1]["n_bound_threshold"]
         large_halo_mask = local_halo["nr_bound_part"] > n_bound_threshold
         idx_large_halo = np.where(large_halo_mask)[0] + local_halo_offset
-        idx_large_halo = gather_array(idx_large_halo, root=comm_size - 1)
+        idx_large_halo = gather_array(idx_large_halo, root=comm_size - 1, comm=comm)
         if comm_rank == comm_size - 1:
             nr_large_halo = idx_large_halo.shape[0]
         else:
@@ -145,8 +145,9 @@ def peano_decomposition(boxsize, local_halo, nr_chunks, comm, separate_chunks):
 
     # Decide how many halos to put in each chunk
     chunk_size = np.zeros(nr_chunks + large_halo_chunk_size.shape[0], dtype=int)
-    chunk_size[:nr_chunks] = total_nr_small_halos // nr_chunks
-    chunk_size[: total_nr_small_halos % nr_chunks] += 1
+    if nr_chunks > 0:
+        chunk_size[:nr_chunks] = total_nr_small_halos // nr_chunks
+        chunk_size[: total_nr_small_halos % nr_chunks] += 1
     chunk_size[nr_chunks:] = large_halo_chunk_size
     assert np.sum(chunk_size) == total_nr_halos
 

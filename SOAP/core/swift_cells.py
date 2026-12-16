@@ -431,8 +431,8 @@ class SWIFTCellGrid:
                     self.ptypes_ref,
                     self.snap_unit_registry,
                 )
+                self.extra_metadata_ref_combined = {}
                 if extra_filenames_ref is not None:
-                    self.extra_metadata_ref_combined = {}
                     for extra_filename_ref in extra_filenames_ref:
                         file_metadata = identify_datasets(
                             extra_filename_ref,
@@ -468,9 +468,14 @@ class SWIFTCellGrid:
                     # Skip if this particle type is not present in the snapshot
                     if len(self.snap_metadata[parttype]) == 0:
                         continue
-                    # Pick the first dataset, assume all others are the same size
-                    dset = list(self.snap_metadata[parttype].keys())[0]
-                    npart_snapshot[parttype] = snap_file[f"{parttype}/{dset}"].shape[0]
+                    if parttype not in snap_file:
+                        npart_snapshot[parttype] = 0
+                    else:
+                        # Pick the first dataset, assume all others are the same size
+                        dset = list(self.snap_metadata[parttype].keys())[0]
+                        npart_snapshot[parttype] = snap_file[
+                            f"{parttype}/{dset}"
+                        ].shape[0]
 
             for extra_filename, extra_metadata in zip(
                 self.extra_filenames, self.extra_metadata
@@ -482,9 +487,12 @@ class SWIFTCellGrid:
                         # Skip if this particle type is not present in the extra files
                         if len(extra_metadata[parttype]) == 0:
                             continue
-                        # Check the first dataset has the correct size
-                        dset = list(extra_metadata[parttype].keys())[0]
-                        npart_extra = extra_file[f"{parttype}/{dset}"].shape[0]
+                        if parttype not in extra_file:
+                            npart_extra = 0
+                        else:
+                            # Check the first dataset has the correct size
+                            dset = list(extra_metadata[parttype].keys())[0]
+                            npart_extra = extra_file[f"{parttype}/{dset}"].shape[0]
                         if npart_snapshot[parttype] != npart_extra:
                             print(
                                 f"Incorrect number of {parttype} in {extra_filename}",
@@ -779,9 +787,11 @@ class SWIFTCellGrid:
                     data[ptype][name] = shared_array.SharedArray(
                         local_shape, dtype, comm, units
                     )
-                for name, (units, dtype, shape) in self.extra_metadata_ref_combined[
-                    ptype
-                ].items():
+                for name, (units, dtype, shape) in self.extra_metadata_ref_combined.get(
+                    ptype, {}
+                ).items():
+                    if name in data[ptype]:
+                        continue
                     local_shape = (0,) + shape
                     data[ptype][name] = shared_array.SharedArray(
                         local_shape, dtype, comm, units

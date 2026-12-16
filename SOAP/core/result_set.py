@@ -32,20 +32,21 @@ def concatenate(result_sets):
 
     # Check units, dtype and shape for all quantities
     for name in names:
-        arr1 = rs.result_arrays[name][0]
         arr2 = result_sets[0].result_arrays[name][0]
-        if arr1.dtype != arr2.dtype:
-            raise Exception(
-                f"Result arrays for quantity {name} have inconsistent dtypes!"
-            )
-        if arr1.units != arr2.units:
-            raise Exception(
-                f"Result arrays for quantity {name} have inconsistent units!"
-            )
-        if arr1.shape[1:] != arr2.shape[1:]:
-            raise Exception(
-                f"Result arrays for quantity {name} have inconsistent shapes!"
-            )
+        for rs in result_sets[1:]:
+            arr1 = rs.result_arrays[name][0]
+            if arr1.dtype != arr2.dtype:
+                raise Exception(
+                    f"Result arrays for quantity {name} have inconsistent dtypes!"
+                )
+            if arr1.units != arr2.units:
+                raise Exception(
+                    f"Result arrays for quantity {name} have inconsistent units!"
+                )
+            if arr1.shape[1:] != arr2.shape[1:]:
+                raise Exception(
+                    f"Result arrays for quantity {name} have inconsistent shapes!"
+                )
 
     # Compute total number of halos in the output
     nr_halos = sum([rs.nr_halos for rs in result_sets])
@@ -60,8 +61,13 @@ def concatenate(result_sets):
         # Store concatenated arrays in the output
         list_of_arrays = [rs.result_arrays[name][0] for rs in result_sets]
         concatenated_array = np.concatenate(list_of_arrays, axis=0)
-        description = rs.result_arrays[name][1]
-        output.result_arrays[name] = [concatenated_array, description]
+        _, description, physical, a_exponent = result_sets[0].result_arrays[name]
+        output.result_arrays[name] = [
+            concatenated_array,
+            description,
+            physical,
+            a_exponent,
+        ]
 
         # Free input arrays (to avoid storing two copies of the full dataset at once)
         for rs in result_sets:
@@ -355,10 +361,7 @@ def get_metadata_from_chunk_file(filename, halo_prop_list, reg):
 
         # We need the metadata to be sorted for comparing with the metadata from other chunks
         for name in sorted(datasets):
-            if len(file[name].shape) == 1:
-                size = ()
-            else:
-                size = (file[name].shape[1],)
+            size = file[name].shape[1:]
             unit = swift_units.units_from_attributes(file[name].attrs, reg)
             dtype = file[name].dtype
             description = file[name].attrs["Description"]
