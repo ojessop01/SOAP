@@ -7,6 +7,7 @@ import time
 import h5py
 from mpi4py import MPI
 import numpy as np
+import unyt
 import virgo.mpi.parallel_hdf5 as phdf5
 import virgo.mpi.parallel_sort as psort
 from virgo.util.partial_formatter import PartialFormatter
@@ -16,6 +17,93 @@ from SOAP.property_calculation.subhalo_rank import compute_subhalo_rank
 from SOAP.property_table import PropertyTable
 from . import lustre, parallel_io, swift_units
 from .mpi_timer import MPITimer
+
+
+def fetch_elements_batched(data, names, order, comm, max_cols_per_shuffle=64):
+    """
+    Reorder a dict of distributed arrays using a shared global index array
+    `order`, packing arrays with matching primitive dtypes into 2D buffers so
+    psort.fetch_elements performs one MPI Alltoallv shuffle per dtype batch
+    instead of one per property.
+    """
+    if not names:
+        return
+
+    # Partition datasets by primitive dtype; structured/non-primitive arrays fall back to per-column fetch
+    groups = {}
+    fallback = []
+    for name in names:
+        arr = data[name]
+        dt = arr.dtype
+        trailing_shape = arr.shape[1:]
+        ncols = int(np.prod(trailing_shape, dtype=int)) if trailing_shape else 1
+        if dt.fields is not None or dt.kind not in ("b", "i", "u", "f") or ncols == 0:
+            fallback.append(name)
+        else:
+            units = getattr(arr, "units", None)
+            groups.setdefault(dt, []).append((name, trailing_shape, ncols, units))
+
+    for name in fallback:
+        data[name] = psort.fetch_elements(data[name], order, comm=comm)
+
+    n_out = len(order)
+
+    def _flush_batch(dt, batch):
+        # Single-column batches need no packing copy
+        if len(batch) == 1:
+            name = batch[0][0]
+            data[name] = psort.fetch_elements(data[name], order, comm=comm)
+            return
+
+        # Pack all columns in this dtype batch into a contiguous 2D buffer, popping
+        # originals from `data` as we go to keep peak memory low.
+        n_local = data[batch[0][0]].shape[0]
+        total_cols = sum(ncols for _, _, ncols, _ in batch)
+        packed = np.empty((n_local, total_cols), dtype=dt)
+        col = 0
+        for name, _, ncols, _ in batch:
+            arr = data.pop(name)
+            raw = arr.ndview if hasattr(arr, "ndview") else np.asarray(arr)
+            if n_local > 0:
+                packed[:, col : col + ncols] = raw.reshape(n_local, ncols)
+            col += ncols
+
+        # Execute one MPI Alltoallv shuffle for the entire batch
+        reordered = psort.fetch_elements(packed, order, comm=comm)
+        del packed
+
+        # Unpack columns back to their original trailing shapes and unyt units
+        col = 0
+        for name, trailing_shape, ncols, units in batch:
+            out_raw = np.ascontiguousarray(reordered[:, col : col + ncols]).reshape(
+                (n_out,) + trailing_shape
+            )
+            if units is not None:
+                data[name] = unyt.unyt_array(
+                    out_raw,
+                    units=units,
+                    registry=units.registry,
+                    bypass_validation=True,
+                )
+            else:
+                data[name] = out_raw
+            col += ncols
+        del reordered
+
+    # Cap each shuffle to max_cols_per_shuffle columns to bound temporary buffer memory
+    for dt, items in groups.items():
+        sub_batch = []
+        sub_cols = 0
+        for item in items:
+            ncols = item[2]
+            if sub_batch and (sub_cols + ncols > max_cols_per_shuffle):
+                _flush_batch(dt, sub_batch)
+                sub_batch = []
+                sub_cols = 0
+            sub_batch.append(item)
+            sub_cols += ncols
+        if sub_batch:
+            _flush_batch(dt, sub_batch)
 
 
 def sub_snapnum(filename, snapnum):
@@ -534,10 +622,9 @@ def combine_chunks(
             # Find the properties to reorder on this iteration
             names = [metadata[0] for metadata in ref_metadata[i1:i2]]
 
-            # Read in and reorder the properties
+            # Read in and reorder the properties (batched by dtype to reduce MPI shuffles)
             data = scratch_file.read(names)
-            for name in names:
-                data[name] = psort.fetch_elements(data[name], order, comm=comm_world)
+            fetch_elements_batched(data, names, order, comm=comm_world)
 
             # Keep a reference to any arrays we'll need later
             for name in names:
