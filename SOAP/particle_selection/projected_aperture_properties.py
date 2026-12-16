@@ -1186,6 +1186,7 @@ class SingleProjectionProjectedApertureParticleData:
         """
         if self.Ngas == 0:
             return None
+        # Zero out floor dust mass fractions below 1e-10 (matching aperture/subhalo)
         mass_frac = self.part_props.get_dataset("PartType0/TotalDustMassFractions")[
             self.gas_mask_all
         ][self.gas_mask_ap]
@@ -1745,6 +1746,7 @@ class ProjectedApertureProperties(HaloProperty):
         category_filter: CategoryFilter,
         halo_filter: str,
         all_radii_kpc: list,
+        radii_filters: dict | None = None,
     ):
         """
         Construct an ProjectedApertureProperties object with the given physical
@@ -1797,6 +1799,7 @@ class ProjectedApertureProperties(HaloProperty):
         self.halo_filter = halo_filter
         self.record_timings = parameters.record_property_timings
         self.all_radii_kpc = all_radii_kpc
+        self.radii_filters = radii_filters
         self.strict_halo_copy = parameters.strict_halo_copy()
         self.boxsize = cellgrid.boxsize
 
@@ -1915,7 +1918,12 @@ class ProjectedApertureProperties(HaloProperty):
         if i_radius != 0 and ("BoundSubhalo/EncloseRadius" in halo_result):
             r_enclose = halo_result["BoundSubhalo/EncloseRadius"][0]
             r_previous_kpc = self.all_radii_kpc[i_radius - 1]
-            if r_previous_kpc * unyt.kpc > r_enclose:
+            # Only copy from the previous aperture if its halo filter also passed
+            prev_filter_passed = (
+                self.radii_filters is None
+                or do_calculation[self.radii_filters[r_previous_kpc]]
+            )
+            if r_previous_kpc * unyt.kpc > r_enclose and prev_filter_passed:
                 skip_gt_enclose_radius = True
 
         # loop over the different projections
