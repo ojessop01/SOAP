@@ -875,8 +875,8 @@ class PropertyTable:
                 "PartType0/ElectronNumberDensities",
                 "PartType0/Densities",
             ],
-            output_physical=False,
-            a_scale_exponent=1,
+            output_physical=True,
+            a_scale_exponent=0,
         ),
         "DtoTgas": Property(
             name="DiscToTotalGasMassFraction",
@@ -1252,7 +1252,7 @@ class PropertyTable:
             shape=1,
             dtype=np.float32,
             unit="snap_mass*snap_length**2/snap_time**2",
-            description="Total kinetic energy of the gas, relative to the gas centre of mass velocity.",
+            description="Total kinetic energy of the gas, relative to the centre of mass velocity of all particles.",
             lossy_compression_filter="FMantissa9",
             dmo_property=False,
             particle_properties=[
@@ -1268,7 +1268,7 @@ class PropertyTable:
             shape=1,
             dtype=np.float32,
             unit="snap_mass*snap_length**2/snap_time**2",
-            description="Total kinetic energy of the stars, relative to the stellar centre of mass velocity.",
+            description="Total kinetic energy of the stars, relative to the centre of mass velocity of all particles.",
             lossy_compression_filter="FMantissa9",
             dmo_property=False,
             particle_properties=[
@@ -1969,7 +1969,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Mass fraction of bound stars that formed in a different subhalo",
             lossy_compression_filter="FMantissa9",
-            dmo_property=True,
+            dmo_property=False,
             particle_properties=[
                 "PartType4/Masses",
                 "PartType4/BirthHaloCatalogueIndex",
@@ -2193,7 +2193,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Number of neutrino particles.",
             lossy_compression_filter="None",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[],
             output_physical=True,
             a_scale_exponent=None,
@@ -2217,7 +2217,7 @@ class PropertyTable:
             unit="snap_length**2",
             description="2D inertia tensor computed iteratively from the total mass distribution, relative to the halo centre. Diagonal components and one off-diagonal value as (1,1), (2,2), (1,2). Only calculated when we have more than 20 particles.",
             lossy_compression_filter="FMantissa9",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[
                 "PartType0/Coordinates",
                 "PartType0/Masses",
@@ -2239,7 +2239,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Reduced 2D inertia tensor computed iteratively from the total mass distribution, relative to the halo centre. Diagonal components and one off-diagonal value as (1,1), (2,2), (1,2). Only calculated when we have more than 20 particles.",
             lossy_compression_filter="FMantissa9",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[
                 "PartType0/Coordinates",
                 "PartType0/Masses",
@@ -2261,7 +2261,7 @@ class PropertyTable:
             unit="snap_length**2",
             description="2D inertia tensor computed in a single iteration from the total mass distribution, relative to the halo centre. Diagonal components and one off-diagonal value as (1,1), (2,2), (1,2). Only calculated when we have more than 20 particles.",
             lossy_compression_filter="FMantissa9",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[
                 "PartType0/Coordinates",
                 "PartType0/Masses",
@@ -2282,7 +2282,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Reduced 2D inertia tensor computed in a single iteration from the total mass distribution, relative to the halo centre. Diagonal components and one off-diagonal value as (1,1), (2,2), (1,2). Only calculated when we have more than 20 particles.",
             lossy_compression_filter="FMantissa9",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[
                 "PartType0/Coordinates",
                 "PartType0/Masses",
@@ -3265,7 +3265,6 @@ class PropertyTable:
             dmo_property=False,
             particle_properties=[
                 "PartType0/XrayPhotonLuminosities",
-                "PartType0/Temperatures",
                 "PartType0/Coordinates",
             ],
             output_physical=True,
@@ -3281,7 +3280,6 @@ class PropertyTable:
             dmo_property=False,
             particle_properties=[
                 "PartType0/XrayPhotonLuminositiesRestframe",
-                "PartType0/ElementMassFractions",
                 "PartType0/Coordinates",
             ],
             output_physical=True,
@@ -3365,7 +3363,6 @@ class PropertyTable:
             particle_properties=[
                 "PartType0/Temperatures",
                 "PartType0/Densities",
-                "PartType0/LastAGNFeedbackScaleFactors",
                 "PartType0/Masses",
                 "PartType0/Coordinates",
             ],
@@ -3386,7 +3383,6 @@ class PropertyTable:
                 "PartType0/LastAGNFeedbackScaleFactors",
                 "PartType0/Masses",
                 "PartType0/Coordinates",
-                "PartType0/LastAGNFeedbackScaleFactors",
             ],
             output_physical=True,
             a_scale_exponent=0,
