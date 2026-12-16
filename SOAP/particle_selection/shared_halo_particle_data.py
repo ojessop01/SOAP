@@ -25,6 +25,7 @@ import numpy as np
 from numpy.typing import NDArray
 import unyt
 
+from SOAP.catalogue_readers.read_swift_fof import DEFAULT_NULL_FOF_ID
 from SOAP.core.dataset_names import mass_dataset
 from SOAP.core.lazy_properties import lazy_property
 from SOAP.core.snapshot_datasets import SnapshotDatasets
@@ -232,7 +233,7 @@ class SharedHaloParticleData:
             bound_elsewhere = (groupnr >= 0) & (groupnr != self.index)
             del groupnr
             fofid = self.get_dataset(f"{ptype}/FOFGroupIDs")[in_halo]
-            same_fof = fofid == fofid_central
+            same_fof = (fofid == fofid_central) & (fofid != DEFAULT_NULL_FOF_ID)
             del fofid
             satellite.append(bound_elsewhere & same_fof)
             external.append(bound_elsewhere & ~same_fof)

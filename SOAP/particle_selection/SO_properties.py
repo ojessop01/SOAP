@@ -2802,6 +2802,16 @@ class SOParticleData:
         # Specify radii to calculate flow rates for
         R_fracs = [0.1, 0.3, 1]
 
+        if len(masses) == 0:
+            n_flows = (3 if fast_outflows else 2) * len(R_fracs)
+            if flow_type == "mass":
+                units = masses.units * velocities.units / self.SO_r.units
+            elif flow_type == "energy":
+                units = masses.units * velocities.units**3 / self.SO_r.units
+            elif flow_type == "momentum":
+                units = masses.units * velocities.units**2 / self.SO_r.units
+            return unyt.unyt_array(np.zeros(n_flows), units=units)
+
         # Initialise a list for saving the results since
         # the units will depend on flow_type
         flow_rates = 2 * len(R_fracs) * [0]
@@ -2879,7 +2889,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of dark matter through 3 spherical shells
         """
-        if (self.Ndm == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType1" not in self.data):
             return None
 
         # Particles outside the SO radius are required to calculate the
@@ -2895,7 +2905,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of stars through 3 spherical shells
         """
-        if (self.Nstar == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType4" not in self.data):
             return None
 
         # Particles outside the SO radius are required to calculate the
@@ -2911,7 +2921,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of HI through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         # Particles outside the SO radius are required to calculate the
@@ -2937,7 +2947,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of H2 through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         # Particles outside the SO radius are required to calculate the
@@ -2965,7 +2975,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of metals through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         # Particles outside the SO radius are required to calculate the
@@ -3017,7 +3027,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of cold gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmax = 1.0e3 * unyt.K
@@ -3028,7 +3038,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of cool gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e3 * unyt.K
@@ -3042,7 +3052,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of warm gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e5 * unyt.K
@@ -3056,7 +3066,7 @@ class SOParticleData:
         """
         Calculate the mass flow rate of hot gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e7 * unyt.K
@@ -3067,7 +3077,7 @@ class SOParticleData:
         """
         Calculate the energy flow rate of cold gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmax = 1.0e3 * unyt.K
@@ -3080,7 +3090,7 @@ class SOParticleData:
         """
         Calculate the energy flow rate of cool gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e3 * unyt.K
@@ -3094,7 +3104,7 @@ class SOParticleData:
         """
         Calculate the energy flow rate of warm gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e5 * unyt.K
@@ -3108,7 +3118,7 @@ class SOParticleData:
         """
         Calculate the energy flow rate of hot gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e7 * unyt.K
@@ -3121,7 +3131,7 @@ class SOParticleData:
         """
         Calculate the momentum flow rate of cold gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmax = 1.0e3 * unyt.K
@@ -3134,7 +3144,7 @@ class SOParticleData:
         """
         Calculate the momentum flow rate of cool gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e3 * unyt.K
@@ -3148,7 +3158,7 @@ class SOParticleData:
         """
         Calculate the momentum flow rate of warm gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e5 * unyt.K
@@ -3162,7 +3172,7 @@ class SOParticleData:
         """
         Calculate the momentum flow rate of hot gas through 3 spherical shells
         """
-        if (self.Ngas == 0) or (not self.compute_flow_rates):
+        if (not self.compute_flow_rates) or ("PartType0" not in self.data):
             return None
 
         Tmin = 1.0e7 * unyt.K
