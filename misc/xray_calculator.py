@@ -162,7 +162,7 @@ class XrayCalculator:
         Add the metals to the background case without metals
         """
 
-        f_n_T = np.zeros((t_nH.shape[0], X_Ray.shape[1]), dtype=np.float32)
+        f_n_T = np.zeros((t_nH.shape[0], X_Ray.shape[2]), dtype=np.float32)
 
         f_n_T += (t_nH * t_He * t_T * t_z)[:, None] * X_Ray[0, idx_he, :, idx_T, idx_n]
         f_n_T += (t_nH * t_He * d_T * t_z)[:, None] * X_Ray[
@@ -359,6 +359,7 @@ class XrayCalculator:
         emissivities = np.zeros((joint_mask.shape[0], len(bands)), dtype=float)
         luminosities = np.zeros_like(emissivities)
         emissivities[~joint_mask] = fill_value
+        luminosities[~joint_mask] = fill_value
 
         # Interpolate the table for each specified band
         for i_interp, band, observing_type in zip(
@@ -390,7 +391,11 @@ class XrayCalculator:
                 np.power(10, emissivities[joint_mask, i_interp]) * volumes[joint_mask]
             )
 
-        if "energies" in observing_types[0]:
+        if all("energies" in t for t in observing_types):
             return luminosities * erg * s**-1
-        elif "photon" in observing_types[0]:
+        elif all("photon" in t for t in observing_types):
             return luminosities * s**-1
+        else:
+            raise ValueError(
+                f"All observing_types must share a unit family, got {observing_types}"
+            )

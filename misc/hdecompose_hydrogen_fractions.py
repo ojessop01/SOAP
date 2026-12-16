@@ -8,7 +8,7 @@ Hdecompose package (https://github.com/kyleaoman/Hdecompose).
 Usage:
 
   mpirun -- python approximate_hydrogen_fractions.py \
-          --snapshot-basename=SNAPSHOT \
+          --snap-basename=SNAPSHOT \
           --output-basename=OUTPUT
 
 where SNAPSHOT is the basename of the input Swift snapshots and
@@ -62,7 +62,7 @@ parser.add_argument(
 args = parser.parse_args()
 snap_filename = args.snap_basename + ".{file_nr}.hdf5"
 output_filename = args.output_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
 
 # List of gas properties we require from the input snapshots
 property_list = [
@@ -168,7 +168,7 @@ if comm_rank == 0:
 species_names = ["HI", "H2"]
 species_fractions = np.zeros((neutral_frac.shape[0], 2))
 species_fractions[:, 0] = (1.0 - molecular_mass_frac) * neutral_frac
-species_fractions[:, 1] = molecular_mass_frac / 2
+species_fractions[:, 1] = molecular_mass_frac * neutral_frac / 2
 attrs = {
     "SpeciesFractions": {
         "Description": "The fraction of species i in terms of its number density relative to hydrogen, i.e. n_i / n_H_tot.",

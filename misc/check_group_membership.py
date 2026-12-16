@@ -69,6 +69,7 @@ def check_membership(
     order = psort.parallel_sort(snap_part_ids, return_index=True, comm=comm)
     memb_grnr = psort.fetch_elements(memb_grnr, order)
     del order
+    part_id_dtype = snap_part_ids.dtype
     del snap_part_ids
 
     # Get track id of each particle
@@ -114,7 +115,11 @@ def check_membership(
             hbt_part_ids = np.concatenate(
                 hbt_part_ids
             )  # Combine arrays of particles from different halos
-    # TODO: Handle ranks which didn't read files?
+        else:
+            hbt_part_ids = np.empty(0, dtype=part_id_dtype)
+    else:
+        hbt_track_ids = np.empty(0, dtype=memb_track_ids.dtype)
+        hbt_part_ids = np.empty(0, dtype=part_id_dtype)
 
     # Sort by particle ID
     if comm_rank == 0:
