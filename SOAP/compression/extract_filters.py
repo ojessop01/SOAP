@@ -1,4 +1,4 @@
-#!/usr/bin/env
+#!/usr/bin/env python3
 
 """
 extract_filters.py
@@ -31,6 +31,8 @@ def extract_filters(filename):
     filters = {}
     # Loop through particle types
     for i in [0, 1, 4, 5]:
+        if f"PartType{i}" not in file:
+            continue
         group = file[f"PartType{i}"]
         # Loop through properties
         for prop in group.keys():

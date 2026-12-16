@@ -38,7 +38,7 @@ class H5visiter:
             if abs(totsize) < 1024.0:
                 return "%3.1f%s%s" % (totsize, unit, "B")
             totsize /= 1024.0
-        return "%.1f%s%s" % (num, "Y", "B")
+        return "%.1f%s%s" % (totsize, "Y", "B")
 
     def get_total_time(self):
         return 1000.0 * self.tottime
@@ -108,14 +108,16 @@ def create_lossy_dataset(file, name, shape, filter, named_columns=False):
     fprops = filterdict[filter]
     type = h5py.h5t.decode(fprops["type"])
     new_plist = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
-    chunk = get_chunk_shape(shape, named_columns)
-    new_plist.set_chunk(chunk)
     # Keep attributes in compact storage. Copying dense
     # variable-length string attributes segfaults in HDF5 1.12.3
     new_plist.set_attr_phase_change(65535, 65535)
-    for f in fprops["filters"]:
-        new_plist.set_filter(f[0], f[1], tuple(f[2]))
-    new_plist.set_deflate(compression_opts["compression_opts"])
+    # Empty datasets cannot be chunked (and so cannot be filtered)
+    if shape[0] > 0:
+        chunk = get_chunk_shape(shape, named_columns)
+        new_plist.set_chunk(chunk)
+        for f in fprops["filters"]:
+            new_plist.set_filter(f[0], f[1], tuple(f[2]))
+        new_plist.set_deflate(compression_opts["compression_opts"])
     space = h5py.h5s.create_simple(shape, shape)
     h5py.h5d.create(file.id, name.encode("utf-8"), type, space, new_plist, None).close()
 
@@ -151,7 +153,11 @@ def compress_dataset(input_name, output_name, dset):
             # Keep attributes compact, see create_lossy_dataset
             dcpl = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
             dcpl.set_attr_phase_change(65535, 65535)
-            ofile.create_dataset("data", data=data, dcpl=dcpl, **compression_opts)
+            if data.shape[0] == 0:
+                # Empty datasets cannot be chunked, so write them uncompressed
+                ofile.create_dataset("data", data=data, dcpl=dcpl)
+            else:
+                ofile.create_dataset("data", data=data, dcpl=dcpl, **compression_opts)
         else:
             create_lossy_dataset(ofile, "data", data.shape, filter, named_columns)
             ofile["data"][:] = data
@@ -280,7 +286,10 @@ def compress_catalogue(
             new_size = h5print.get_total_size()
             new_size_bytes = h5print.get_total_size_bytes()
 
-        frac = new_size_bytes / original_size_bytes
+        if original_size_bytes > 0:
+            frac = new_size_bytes / original_size_bytes
+        else:
+            frac = float("nan")
         print(f"{original_size} -> {new_size} ({100.*frac:.2f}%)")
         print(f"Total writing time: {mastertoc-mastertic:.2f} s.")
         print("Done")

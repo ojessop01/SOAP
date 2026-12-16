@@ -32,6 +32,10 @@ def update_vds_paths(dset, modify_function):
 
     # Build the creation property list for the new dataset
     plist = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
+    # Copy the fill value from the original dataset
+    fill_value = np.zeros(1, dtype=dset.dtype)
+    dset.id.get_create_plist().get_fill_value(fill_value)
+    plist.set_fill_value(fill_value)
     for vs in dset.virtual_sources():
         bounds = vs.vspace.get_select_bounds()
         if bounds is not None:
@@ -120,6 +124,8 @@ def make_virtual_snapshot(
                     vdset = group.create_virtual_dataset(dset_name, layout)
                     for k, v in dset.attrs.items():
                         vdset.attrs[k] = v
+        # The output is now a virtual file
+        outfile["Header"].attrs["Virtual"] = [1]
 
     # Calculate directories for path updates
     abs_snapshot_dir = os.path.abspath(os.path.dirname(snapshot))
@@ -130,10 +136,8 @@ def make_virtual_snapshot(
     abs_output_dir = os.path.abspath(os.path.dirname(output_file))
 
     if absolute_paths:
-        snapshot_dir = abs_snapshot_dir
         auxiliary_dirs = abs_auxiliary_dirs
     else:
-        snapshot_dir = os.path.relpath(abs_snapshot_dir, abs_output_dir)
         auxiliary_dirs = [
             os.path.relpath(aux_dir, abs_output_dir) for aux_dir in abs_auxiliary_dirs
         ]
@@ -146,7 +150,17 @@ def make_virtual_snapshot(
 
         return replace_path
 
-    replace_snapshot_path = make_replace_path(snapshot_dir)
+    def replace_snapshot_path(old_path):
+        if is_virtual and not os.path.isabs(old_path):
+            # Paths in a SWIFT virtual file are relative to the snapshot
+            # directory and may contain subdirectories
+            new_path = os.path.normpath(os.path.join(abs_snapshot_dir, old_path))
+        else:
+            new_path = os.path.join(abs_snapshot_dir, os.path.basename(old_path))
+        if absolute_paths:
+            return new_path
+        return os.path.relpath(new_path, abs_output_dir)
+
     auxiliary_path_replacers = [make_replace_path(d) for d in auxiliary_dirs]
 
     all_auxiliary_datasets = {}
@@ -193,7 +207,7 @@ def make_virtual_snapshot(
             # Copy over the named column values, handling the case where we have
             # dataset names that already exist in the original snapshot
             for dset in infile.get("SubgridScheme/NamedColumns", []):
-                outfile_named_cols = outfile["SubgridScheme/NamedColumns"]
+                outfile_named_cols = outfile.require_group("SubgridScheme/NamedColumns")
                 if dset in outfile_named_cols:
                     if discard_duplicate_datasets:
                         del outfile_named_cols[dset]
@@ -223,6 +237,8 @@ def make_virtual_snapshot(
                         if f"PartType{ptype}" not in dset_attrs:
                             continue
                         shape[f"PartType{ptype}"] = {}
+                        # Groups without datasets contain no particles
+                        s = (0,)
                         # Get the shape for each dataset
                         for dset in dset_attrs[f"PartType{ptype}"]:
                             s = infile[f"PartType{ptype}/{dset}"].shape

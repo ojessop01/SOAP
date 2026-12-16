@@ -1,4 +1,4 @@
-#!/usr/bin/env
+#!/usr/bin/env python3
 
 """
 create_empty_SOAP_catalogue.py
@@ -106,12 +106,12 @@ class H5copier:
                 self.ofile[name].attrs["NumSubhalos_Total"] = np.array(
                     [0], dtype="int32"
                 )
-                self.ofile[name].attrs["Redshift"] = snapfile["Cosmology"].attrs[
+                self.ofile[name].attrs["Redshift"] = self.snapfile["Cosmology"].attrs[
                     "Redshift"
                 ]
-                self.ofile[name].attrs["Scale-factor"] = snapfile["Cosmology"].attrs[
-                    "Scale-factor"
-                ]
+                self.ofile[name].attrs["Scale-factor"] = self.snapfile[
+                    "Cosmology"
+                ].attrs["Scale-factor"]
             elif name == "Parameters":
                 for attr in self.ifile[name].attrs:
                     self.ofile[name].attrs[attr] = self.ifile[name].attrs[attr]
@@ -123,6 +123,12 @@ class H5copier:
             if name in ["Cells/Counts/Subhalos", "Cells/OffsetsInFile/Subhalos"]:
                 arr = 0 * self.ifile[name][:]
                 self.ofile.create_dataset(name, data=arr)
+            elif name in [
+                "Cells/Centres",
+                "Cells/Files/Subhalos",
+            ] or name.startswith("SubgridScheme/NamedColumns/"):
+                # These datasets do not depend on the number of halos
+                self.ifile.copy(h5obj, self.ofile, name=name)
             else:
                 # dataset: get the dtype and shape and create a new dataset with
                 # the same name, dtype and shape, but with the length of the array
