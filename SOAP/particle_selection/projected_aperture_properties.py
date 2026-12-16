@@ -505,9 +505,12 @@ class SingleProjectionProjectedApertureParticleData:
         """
         if self.Nbh == 0:
             return None
-        return self.part_props.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
-            self.bh_mask_ap
-        ][self.iBHmax]
+        return (
+            self.part_props.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
+                self.bh_mask_ap
+            ][self.iBHmax]
+            % self.part_props.boxsize
+        )
 
     @lazy_property
     def BHmaxvel(self) -> unyt.unyt_array:
@@ -1183,9 +1186,11 @@ class SingleProjectionProjectedApertureParticleData:
         """
         if self.Ngas == 0:
             return None
-        return self.part_props.get_dataset("PartType0/TotalDustMassFractions")[
+        mass_frac = self.part_props.get_dataset("PartType0/TotalDustMassFractions")[
             self.gas_mask_all
         ][self.gas_mask_ap]
+        mass_frac[mass_frac < 10 ** (-10)] = 0 * unyt.dimensionless
+        return mass_frac
 
     @lazy_property
     def proj_mass_dust(self) -> unyt.unyt_array:
@@ -1650,7 +1655,7 @@ class ProjectedApertureProperties(HaloProperty):
         "Mstar_init": False,
         "Mbh_dynamical": False,
         "Mbh_subgrid": False,
-        "DustMass": True,
+        "DustMass": False,
         "Ngas": False,
         "Ndm": False,
         "Nstar": False,
@@ -1740,6 +1745,7 @@ class ProjectedApertureProperties(HaloProperty):
         category_filter: CategoryFilter,
         halo_filter: str,
         all_radii_kpc: list,
+        radii_filters: dict | None = None,
     ):
         """
         Construct an ProjectedApertureProperties object with the given physical
@@ -1792,6 +1798,7 @@ class ProjectedApertureProperties(HaloProperty):
         self.halo_filter = halo_filter
         self.record_timings = parameters.record_property_timings
         self.all_radii_kpc = all_radii_kpc
+        self.radii_filters = radii_filters
         self.strict_halo_copy = parameters.strict_halo_copy()
         self.boxsize = cellgrid.boxsize
 
@@ -1904,13 +1911,17 @@ class ProjectedApertureProperties(HaloProperty):
         # Determine if the previous aperture already enclosed
         # all the bound particles of the subhalo
         if self.aperture_physical_radius_kpc is not None:
-            i_radius = self.all_radii_kpc.index(1000 * self.physical_radius_mpc)
+            i_radius = self.all_radii_kpc.index(self.aperture_physical_radius_kpc)
         else:
             i_radius = 0
         if i_radius != 0 and ("BoundSubhalo/EncloseRadius" in halo_result):
             r_enclose = halo_result["BoundSubhalo/EncloseRadius"][0]
             r_previous_kpc = self.all_radii_kpc[i_radius - 1]
-            if r_previous_kpc * unyt.kpc > r_enclose:
+            prev_filter_passed = (
+                self.radii_filters is None
+                or do_calculation[self.radii_filters[r_previous_kpc]]
+            )
+            if r_previous_kpc * unyt.kpc > r_enclose and prev_filter_passed:
                 skip_gt_enclose_radius = True
 
         # loop over the different projections
@@ -1945,7 +1956,7 @@ class ProjectedApertureProperties(HaloProperty):
                     val, dtype=dtype, units=unit, registry=registry
                 )
 
-                if skip_gt_enclose_radius:
+                if skip_gt_enclose_radius and do_calculation[self.halo_filter]:
                     if r_previous_kpc < 1:
                         prev_group_name = (
                             f"ProjectedAperture/{1000*r_previous_kpc:.0f}pc"

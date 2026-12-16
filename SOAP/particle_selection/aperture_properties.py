@@ -727,13 +727,10 @@ class ApertureParticleData:
         if self.Nstar == 0:
             return None
 
-        group_nr = self.get_dataset("PartType4/GroupNr_bound")[self.star_mask_all][
-            self.star_mask_ap
-        ]
         birth_group_nr = self.get_dataset("PartType4/BirthHaloCatalogueIndex")[
             self.star_mask_all
         ][self.star_mask_ap]
-        ex_situ = group_nr != birth_group_nr
+        ex_situ = birth_group_nr != self.index
 
         return self.star_mass_fraction[ex_situ].sum()
 
@@ -848,9 +845,12 @@ class ApertureParticleData:
         """
         if self.Nbh == 0:
             return None
-        return self.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
-            self.bh_mask_ap
-        ][self.iBHmax]
+        return (
+            self.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
+                self.bh_mask_ap
+            ][self.iBHmax]
+            % self.boxsize
+        )
 
     @lazy_property
     def BHmaxvel(self) -> unyt.unyt_array:
@@ -4002,6 +4002,7 @@ class ApertureProperties(HaloProperty):
         halo_filter: str,
         inclusive: bool,
         all_radii_kpc: list,
+        radii_filters: dict | None = None,
     ):
         """
         Construct an ApertureProperties object with the given physical
@@ -4063,6 +4064,7 @@ class ApertureProperties(HaloProperty):
         self.halo_filter = halo_filter
         self.record_timings = parameters.record_property_timings
         self.all_radii_kpc = all_radii_kpc
+        self.radii_filters = radii_filters
         self.strict_halo_copy = parameters.strict_halo_copy()
         self.boxsize = cellgrid.boxsize
 
@@ -4214,7 +4216,10 @@ class ApertureProperties(HaloProperty):
                 # file, since in that case all_radii_kpc is not passed
                 if self.inclusive:
                     skip_gt_enclose_radius = True
-                else:
+                elif (
+                    self.radii_filters is None
+                    or do_calculation[self.radii_filters[r_previous_kpc]]
+                ):
                     skip_gt_enclose_radius = True
                     # Skip if this halo has a filter
                     if do_calculation[self.halo_filter]:
@@ -4387,6 +4392,7 @@ class ExclusiveSphereProperties(ApertureProperties):
         category_filter: CategoryFilter,
         halo_filter: str,
         all_radii_kpc: list,
+        radii_filters: dict | None = None,
     ):
         """
         Construct an ExclusiveSphereProperties object with the given physical
@@ -4442,6 +4448,7 @@ class ExclusiveSphereProperties(ApertureProperties):
             halo_filter,
             False,
             all_radii_kpc,
+            radii_filters=radii_filters,
         )
 
 
