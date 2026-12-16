@@ -67,7 +67,7 @@ class CategoryFilter:
         self.property_filters = {}
 
     def get_do_calculation(
-        self, halo_result: Dict, precomputed_properties: Dict = {}
+        self, halo_result: Dict, precomputed_properties: Dict = None
     ) -> Dict:
         """
         Get a mask for each category, depending on the properties of the subhalo.
@@ -81,6 +81,10 @@ class CategoryFilter:
 
         Returns a dictionary containing True/False for each filter category.
         """
+        if precomputed_properties is None:
+            precomputed_properties = {}
+        else:
+            precomputed_properties = dict(precomputed_properties)
         do_calculation = {"basic": True}
         if self.dmo:
             precomputed_properties["BoundSubhalo/NumberOfGasParticles"] = 0

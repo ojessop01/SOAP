@@ -563,6 +563,13 @@ def compute_halo_properties(args=None):
 
         # Properties enabled in the parameter file must be computed, so abort
         # if the input files do not contain the datasets they require
+        if args.dmo:
+            non_dmo_names = parameter_file._non_dmo_property_names(halo_prop_list)
+            parameter_file.uncomputable_properties = {
+                prop: missing
+                for prop, missing in parameter_file.uncomputable_properties.items()
+                if prop not in non_dmo_names
+            }
         parameter_file.print_uncomputable_properties()
         if len(parameter_file.uncomputable_properties):
             comm_world.Abort(1)
@@ -570,7 +577,8 @@ def compute_halo_properties(args=None):
     # Ensure output dir exists
     if comm_world_rank == 0:
         try:
-            os.makedirs(os.path.dirname(args.output_file), exist_ok=True)
+            output_file = sub_snapnum(args.output_file, args.snapshot_nr)
+            os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
         except OSError as e:
             print(f"Error creating output directory: {e}", flush=True)
             comm_world.Abort(1)

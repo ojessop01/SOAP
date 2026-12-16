@@ -35,7 +35,8 @@ class SharedArray:
         )
 
         # Make a numpy array to access the full array
-        buf, itemsize = self.win.Shared_query(0)
+        # Query MPI.PROC_NULL to get the base pointer of the first non-empty rank
+        buf, itemsize = self.win.Shared_query(MPI.PROC_NULL)
         nbytes_all = full_elements * itemsize
         buf = MPI.memory.fromaddress(buf.address, nbytes_all)
         self.full = np.ndarray(buffer=buf, dtype=self.dtype, shape=full_shape)

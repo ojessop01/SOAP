@@ -47,7 +47,8 @@ def compute_descendant_index(track_id, next_data, next_track_id, comm):
     1=disrupted, 2=sunk, 3=disrupted with no descendant)
     """
     comm_rank = comm.Get_rank()
-    track_id = np.asarray(track_id)
+    # Cast TrackId from uint64 to int64 so np.where with int64 DescendantTrackId stays integer
+    track_id = np.asarray(track_id, dtype=np.int64)
 
     # Locate each subhalo in the next HBTplus catalogue (including orphans)
     idx = psort.parallel_match(track_id, next_data["TrackId"], comm=comm)
@@ -119,7 +120,6 @@ def spatial_sort(halo_cofp, halo_index, cellgrid, comm):
     cell_size = cellgrid.cell_size
     cell_indices = halo_cofp.to(cell_size.units).value // cell_size.value
     cell_indices = cell_indices.astype("int64")
-    assert cellgrid.dimension[0] >= cellgrid.dimension[1] >= cellgrid.dimension[2]
     # Assert that all halos are within the box
     if cell_indices.shape[0] > 0:
         assert np.min(cell_indices) >= 0
@@ -128,8 +128,11 @@ def spatial_sort(halo_cofp, halo_index, cellgrid, comm):
     # Sort first based on position, then on catalogue index
     sort_hash_dtype = [("cell_index", np.int64), ("catalogue_index", np.int64)]
     sort_hash = np.zeros(cell_indices.shape[0], dtype=sort_hash_dtype)
-    sort_hash["cell_index"] += cell_indices[:, 0] * cellgrid.dimension[0] ** 2
-    sort_hash["cell_index"] += cell_indices[:, 1] * cellgrid.dimension[1]
+    # C-order 3D linear cell index matching Cells/Centres layout (d0, d1, d2)
+    sort_hash["cell_index"] += (
+        cell_indices[:, 0] * cellgrid.dimension[1] * cellgrid.dimension[2]
+    )
+    sort_hash["cell_index"] += cell_indices[:, 1] * cellgrid.dimension[2]
     sort_hash["cell_index"] += cell_indices[:, 2]
     sort_hash["catalogue_index"] = halo_index
     order = psort.parallel_sort(sort_hash, return_index=True, comm=comm)
@@ -512,6 +515,8 @@ def combine_chunks(
 
             # Save masks for each halo variation
             for halo_prop in halo_prop_list:
+                if halo_prop.group_name not in outfile:
+                    continue
                 for attr_name, attr_value in halo_prop.mask_metadata.items():
                     outfile[halo_prop.group_name].attrs[attr_name] = attr_value
 
@@ -737,7 +742,11 @@ def combine_chunks(
                 # Set hostless halos to have a unique FOF group by using -TrackId
                 hostless = props_kept["InputHalos/HBTplus/HostFOFId"] < 0
                 host_id = props_kept["InputHalos/HBTplus/HostFOFId"].copy()
-                host_id[hostless] = -props_kept["InputHalos/HBTplus/TrackId"][hostless]
+                # Offset by -1 so hostless TrackId == 0 maps to -1 instead of colliding with HostFOFId == 0
+                host_id[hostless] = (
+                    -props_kept["InputHalos/HBTplus/TrackId"][hostless].astype(np.int64)
+                    - 1
+                )
             subhalo_rank = compute_subhalo_rank(
                 host_id, props_kept["BoundSubhalo/TotalMass"], comm_world
             )
@@ -778,8 +787,12 @@ def combine_chunks(
             # Determine mass bins
             local_max_mass = np.max(mass) if mass.shape[0] else 0
             max_mass = comm_world.allreduce(local_max_mass, MPI.MAX)
-            max_mass = np.log10(max_mass) + halo_bin_size
-            bins = 10 ** np.arange(min_mass, max_mass, halo_bin_size)
+            if max_mass > 0:
+                max_mass = np.log10(max_mass) + halo_bin_size
+                bins = 10 ** np.arange(min_mass, max_mass, halo_bin_size)
+            else:
+                # No halos have a positive mass, so there are no bins
+                bins = np.array([10**min_mass])
 
             # Determine how many halos each rank should keep
             np.random.seed(0)
@@ -806,7 +819,11 @@ def combine_chunks(
             # Each rank determines which halos to keep
             reduced_snapshot = np.zeros(order.shape[0], dtype=np.int32)
             for i_bin in range(bins.shape[0] - 1):
-                mask = (bins[i_bin] <= mass) & (mass < bins[i_bin + 1])
+                # The last bin includes its right edge, as in np.histogram
+                if i_bin == bins.shape[0] - 2:
+                    mask = (bins[i_bin] <= mass) & (mass <= bins[i_bin + 1])
+                else:
+                    mask = (bins[i_bin] <= mass) & (mass < bins[i_bin + 1])
                 idx = np.where(mask)[0]
                 assert n_keep[i_bin] <= np.sum(mask)
                 keep_idx = np.random.choice(idx, size=n_keep[i_bin], replace=False)
