@@ -451,6 +451,8 @@ class SubhaloParticleData:
             self.snapshot_datasets.get_column_index("PartType4/Luminosities", "GAMA_r"),
         ]
         Lrtot = Lr.sum()
+        if Lrtot == 0:
+            return None
         return ((Lr / Lrtot) * self.stellar_ages).sum()
 
     @lazy_property
@@ -1173,6 +1175,9 @@ class SubhaloParticleData:
             return None
         if not hasattr(self, "internal_Mcountrot_gas"):
             self.compute_Lgas_props()
+        # No well-defined rotation axis
+        if (self.Ngas < 2) or np.all(self.internal_Lgas == 0):
+            return None
         return 1.0 - 2.0 * self.internal_Mcountrot_gas / self.Mgas
 
     @lazy_property
@@ -1392,7 +1397,7 @@ class SubhaloParticleData:
 
         # This can happen if we have particles on top of each other
         # or with the same velocity
-        if np.sum(self.Lstar) == 0:
+        if np.all(self.Lstar == 0):
             return None
 
         # Get velocities in cylindrical coordinates
@@ -1405,7 +1410,7 @@ class SubhaloParticleData:
 
     @lazy_property
     def StellarRotationalVelocity(self) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities is None:
             return None
         return get_rotation_velocity_mass_weighted(
             self.mass_star, self.star_cylindrical_velocities[:, 1]
@@ -1413,7 +1418,7 @@ class SubhaloParticleData:
 
     @lazy_property
     def StellarCylindricalVelocityDispersionVector(self) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities is None:
             return None
         return get_cylindrical_velocity_dispersion_vector_mass_weighted(
             self.mass_star, self.star_cylindrical_velocities
@@ -1452,7 +1457,7 @@ class SubhaloParticleData:
 
         # This can happen if we have particles on top of each other
         # or with the same velocity
-        if np.sum(self.Lstar_luminosity_weighted) == 0:
+        if np.all(self.Lstar_luminosity_weighted == 0):
             return None
 
         # We iterate over bands to use their own reference vector and luminosity-
@@ -1470,10 +1475,14 @@ class SubhaloParticleData:
         for i_band, particle_luminosities_i_band in enumerate(
             self.stellar_luminosities.T
         ):
+            Lstar_i_band = self.Lstar_luminosity_weighted[i_band * 3 : (1 + i_band) * 3]
+            # Leave zeros for bands without a well-defined rotation axis
+            if np.all(Lstar_i_band == 0):
+                continue
             cylindrical_velocities[i_band] = calculate_cylindrical_velocities(
                 self.pos_star,
                 self.vel_star,
-                self.Lstar_luminosity_weighted[i_band * 3 : (1 + i_band) * 3],
+                Lstar_i_band,
                 reference_velocity=self.vcom_star,
             )
 
@@ -1481,7 +1490,7 @@ class SubhaloParticleData:
 
     @lazy_property
     def StellarRotationalVelocityLuminosityWeighted(self) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities_luminosity_weighted is None:
             return None
 
         return get_rotation_velocity_luminosity_weighted(
@@ -1493,7 +1502,7 @@ class SubhaloParticleData:
     def StellarCylindricalVelocityDispersionVectorLuminosityWeighted(
         self,
     ) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities_luminosity_weighted is None:
             return None
         return get_cylindrical_velocity_dispersion_vector_luminosity_weighted(
             self.stellar_luminosities,
@@ -1656,6 +1665,9 @@ class SubhaloParticleData:
             return None
         if not hasattr(self, "internal_Mcountrot_star"):
             self.compute_Lstar_props()
+        # No well-defined rotation axis
+        if (self.Nstar < 2) or np.all(self.internal_Lstar == 0):
+            return None
         return 1.0 - 2.0 * self.internal_Mcountrot_star / self.Mstar
 
     @lazy_property
@@ -1674,12 +1686,16 @@ class SubhaloParticleData:
         if not hasattr(self, "internal_Lcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return (
-            1.0
-            - 2.0
-            * self.internal_Lcountrot_star_luminosity_weighted
-            / self.StellarLuminosity
-        )
+        # Bands without a well-defined rotation axis (zero angular momentum) or
+        # without any luminosity get a value of zero
+        Lstar_tot = self.StellarLuminosity.copy()
+        no_axis = np.all(
+            self.internal_Lstar_luminosity_weighted.reshape(-1, 3) == 0, axis=1
+        ) | (Lstar_tot == 0)
+        Lstar_tot[no_axis] = 1.0 * Lstar_tot.units
+        DtoT = 1.0 - 2.0 * self.internal_Lcountrot_star_luminosity_weighted / Lstar_tot
+        DtoT[no_axis] = 0.0
+        return DtoT
 
     @lazy_property
     def DtoTstar_luminosity_weighted_mass_ratio(self) -> unyt.unyt_array:
@@ -1697,7 +1713,13 @@ class SubhaloParticleData:
         if not hasattr(self, "internal_Mcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        # Bands without a well-defined rotation axis get a value of zero
+        no_axis = np.all(
+            self.internal_Lstar_luminosity_weighted.reshape(-1, 3) == 0, axis=1
+        )
+        DtoT = 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        DtoT[no_axis] = 0.0
+        return DtoT
 
     @lazy_property
     def StellarInertiaTensor(self) -> unyt.unyt_array:

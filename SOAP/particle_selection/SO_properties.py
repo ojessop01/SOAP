@@ -729,6 +729,9 @@ class SOParticleData:
             return None
         if not hasattr(self, "internal_Mcountrot_gas"):
             self.compute_Lgas_props()
+        # No well-defined rotation axis
+        if (self.Ngas < 2) or np.all(self.internal_Lgas == 0):
+            return None
         return 1.0 - 2.0 * self.internal_Mcountrot_gas / self.Mgas
 
     def gas_inertia_tensor(self, **kwargs) -> unyt.unyt_array:
@@ -1050,6 +1053,9 @@ class SOParticleData:
             return None
         if not hasattr(self, "internal_Mcountrot_star"):
             self.compute_Lstar_props()
+        # No well-defined rotation axis
+        if (self.Nstar < 2) or np.all(self.internal_Lstar == 0):
+            return None
         return 1.0 - 2.0 * self.internal_Mcountrot_star / self.Mstar
 
     @lazy_property
@@ -1068,12 +1074,16 @@ class SOParticleData:
         if not hasattr(self, "internal_Lcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return (
-            1.0
-            - 2.0
-            * self.internal_Lcountrot_star_luminosity_weighted
-            / self.StellarLuminosity
-        )
+        # Bands without a well-defined rotation axis (zero angular momentum) or
+        # without any luminosity get a value of zero
+        Lstar_tot = self.StellarLuminosity.copy()
+        no_axis = np.all(
+            self.internal_Lstar_luminosity_weighted.reshape(-1, 3) == 0, axis=1
+        ) | (Lstar_tot == 0)
+        Lstar_tot[no_axis] = 1.0 * Lstar_tot.units
+        DtoT = 1.0 - 2.0 * self.internal_Lcountrot_star_luminosity_weighted / Lstar_tot
+        DtoT[no_axis] = 0.0
+        return DtoT
 
     @lazy_property
     def DtoTstar_luminosity_weighted_mass_ratio(self) -> unyt.unyt_array:
@@ -1091,7 +1101,13 @@ class SOParticleData:
         if not hasattr(self, "internal_Mcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        # Bands without a well-defined rotation axis get a value of zero
+        no_axis = np.all(
+            self.internal_Lstar_luminosity_weighted.reshape(-1, 3) == 0, axis=1
+        )
+        DtoT = 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        DtoT[no_axis] = 0.0
+        return DtoT
 
     def stellar_inertia_tensor(self, **kwargs) -> unyt.unyt_array:
         """
