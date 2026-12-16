@@ -124,7 +124,15 @@ def test_aperture_properties():
                 pc_calc.calculate(input_halo, 10 * unyt.kpc, input_data, halo_result)
 
             halo_result = dict(halo_result_template)
-            pc_calc.calculate(input_halo, 100 * unyt.kpc, input_data, halo_result)
+            search_radius = 100 * unyt.kpc
+            while True:
+                try:
+                    pc_calc.calculate(
+                        input_halo, search_radius, input_data, halo_result
+                    )
+                    break
+                except SearchRadiusTooSmallError:
+                    search_radius *= 2.0
             assert input_halo == input_halo_copy
             assert input_data == input_data_copy
 
@@ -210,7 +218,15 @@ def test_aperture_properties():
             input_halo_copy = input_halo.copy()
             input_data_copy = input_data.copy()
             halo_result = dict(halo_result_template)
-            pc_calc.calculate(input_halo, 100 * unyt.kpc, input_data, halo_result)
+            search_radius = 100 * unyt.kpc
+            while True:
+                try:
+                    pc_calc.calculate(
+                        input_halo, search_radius, input_data, halo_result
+                    )
+                    break
+                except SearchRadiusTooSmallError:
+                    search_radius *= 2.0
             assert input_halo == input_halo_copy
             assert input_data == input_data_copy
 
