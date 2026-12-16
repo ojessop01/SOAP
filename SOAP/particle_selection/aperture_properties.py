@@ -727,13 +727,10 @@ class ApertureParticleData:
         if self.Nstar == 0:
             return None
 
-        group_nr = self.get_dataset("PartType4/GroupNr_bound")[self.star_mask_all][
-            self.star_mask_ap
-        ]
         birth_group_nr = self.get_dataset("PartType4/BirthHaloCatalogueIndex")[
             self.star_mask_all
         ][self.star_mask_ap]
-        ex_situ = group_nr != birth_group_nr
+        ex_situ = birth_group_nr != self.index
 
         return self.star_mass_fraction[ex_situ].sum()
 
@@ -848,9 +845,12 @@ class ApertureParticleData:
         """
         if self.Nbh == 0:
             return None
-        return self.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
-            self.bh_mask_ap
-        ][self.iBHmax]
+        return (
+            self.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
+                self.bh_mask_ap
+            ][self.iBHmax]
+            % self.boxsize
+        )
 
     @lazy_property
     def BHmaxvel(self) -> unyt.unyt_array:
