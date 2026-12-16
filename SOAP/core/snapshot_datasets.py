@@ -56,38 +56,73 @@ class SnapshotDatasets:
         self.datasets_in_file = {}
         self.named_columns = {}
         for filename in filenames:
-            with h5py.File(filename.format(file_nr=0), "r") as file_handle:
-                for group in file_handle:
-                    if not group.startswith("PartType"):
-                        continue
-                    if group not in self.datasets_in_file:
-                        self.datasets_in_file[group] = set()
-                    for dset in file_handle[group]:
-                        self.datasets_in_file[group].add(dset)
+            file_datasets = {}
+            named_columns_in_file = {}
+            nr_files = 1
+            expected_ptypes = None
+            file_nr = 0
+            while file_nr < nr_files:
+                with h5py.File(filename.format(file_nr=file_nr), "r") as file_handle:
+                    if file_nr == 0 and "Header" in file_handle:
+                        hdr = file_handle["Header"].attrs
+                        if "NumFilesPerSnapshot" in hdr:
+                            nr_files = int(hdr["NumFilesPerSnapshot"][0])
+                        if "NumPart_Total" in hdr:
+                            npart_total = hdr["NumPart_Total"].astype("int64")
+                            if "NumPart_Total_HighWord" in hdr:
+                                npart_total = npart_total + (
+                                    hdr["NumPart_Total_HighWord"].astype("int64") << 32
+                                )
+                            expected_ptypes = {
+                                f"PartType{i}"
+                                for i, n in enumerate(npart_total)
+                                if n > 0
+                            }
 
-                # Try to read named columns
-                if ("SubgridScheme" not in file_handle) or (
-                    "NamedColumns" not in file_handle["SubgridScheme"]
-                ):
-                    continue
-
-                # As the snapshot filename is done first, if one of the extra-input
-                # files has a named column entry in common with the snapshot then
-                # we use then one from the extra-input file. We append the ptype
-                # in case there of conflict (e.g. we use PartType0/SpeciesFractions
-                # from the snapshot file, but PartType4/SpeciesFractions from the
-                # extra-input files.
-                for dset in file_handle["SubgridScheme"]["NamedColumns"]:
-                    column_names = file_handle["SubgridScheme"]["NamedColumns"][dset][:]
-                    for group, datasets in self.datasets_in_file.items():
-                        if not dset in datasets:
+                    for group in file_handle:
+                        if not group.startswith("PartType"):
                             continue
-                        name = f"{group}/{dset}"
-                        self.named_columns[name] = {}
-                        # turn the list into a dictionary that maps a column name to
-                        # a colum index
-                        for iname, colname in enumerate(column_names):
-                            self.named_columns[name][colname.decode("utf-8")] = iname
+                        if group not in file_datasets:
+                            file_datasets[group] = set()
+                        if group not in self.datasets_in_file:
+                            self.datasets_in_file[group] = set()
+                        for dset in file_handle[group]:
+                            file_datasets[group].add(dset)
+                            self.datasets_in_file[group].add(dset)
+
+                    # Try to read named columns (from the first file that has them)
+                    if (
+                        not named_columns_in_file
+                        and ("SubgridScheme" in file_handle)
+                        and ("NamedColumns" in file_handle["SubgridScheme"])
+                    ):
+                        for dset in file_handle["SubgridScheme"]["NamedColumns"]:
+                            named_columns_in_file[dset] = file_handle["SubgridScheme"][
+                                "NamedColumns"
+                            ][dset][:]
+
+                if expected_ptypes is not None and expected_ptypes.issubset(
+                    file_datasets.keys()
+                ):
+                    break
+                if expected_ptypes is None and "{file_nr" not in filename:
+                    break
+                file_nr += 1
+
+            # As the snapshot filename is done first, if one of the extra-input
+            # files has a named column entry in common with the snapshot then
+            # we use the one from the extra-input file. Only apply named columns
+            # to particle groups present in the current file set.
+            for dset, column_names in named_columns_in_file.items():
+                for group, datasets in file_datasets.items():
+                    if dset not in datasets:
+                        continue
+                    name = f"{group}/{dset}"
+                    self.named_columns[name] = {}
+                    # turn the list into a dictionary that maps a column name to
+                    # a column index
+                    for iname, colname in enumerate(column_names):
+                        self.named_columns[name][colname.decode("utf-8")] = iname
 
     def setup_aliases(self, aliases: Dict):
         """

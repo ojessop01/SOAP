@@ -252,7 +252,9 @@ def compute_membership(args):
     # Ensure output dir exists
     if comm_rank == 0:
         try:
-            os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+            os.makedirs(
+                os.path.dirname(os.path.abspath(output_filename)), exist_ok=True
+            )
         except OSError as e:
             print(f"Error creating output directory: {e}", flush=True)
             comm.Abort(1)
@@ -336,13 +338,24 @@ def compute_membership(args):
         ptypes = []
         with h5py.File(swift_filename.format(file_nr=0), "r") as infile:
             # Determine SWIFT particle types which exist in the snapshot
-            nr_types = infile["Header"].attrs["NumPartTypes"][0]
-            for i in range(nr_types):
-                if f"PartType{i}" in infile:
-                    ptypes.append(f"PartType{i}")
+            hdr = infile["Header"].attrs
+            nr_types = hdr["NumPartTypes"][0]
+            if "NumPart_Total" in hdr:
+                npart_total = hdr["NumPart_Total"].astype(np.int64)
+                if "NumPart_Total_HighWord" in hdr:
+                    npart_total = npart_total + (
+                        hdr["NumPart_Total_HighWord"].astype(np.int64) << 32
+                    )
+                for i in range(nr_types):
+                    if npart_total[i] > 0:
+                        ptypes.append(f"PartType{i}")
+            else:
+                for i in range(nr_types):
+                    if f"PartType{i}" in infile:
+                        ptypes.append(f"PartType{i}")
 
             for attr in SNAPSHOT_HEADER_ATTRS:
-                header[attr] = infile["Header"].attrs[attr]
+                header[attr] = hdr[attr]
 
         header.update(
             membership_header_metadata(
@@ -367,10 +380,21 @@ def compute_membership(args):
         # Determine particle types which exist in the FOF file
         if comm_rank == 0:
             with h5py.File(fof_filename.format(file_nr=0), "r") as infile:
-                nr_types = infile["Header"].attrs["NumPartTypes"][0]
-                for i in range(nr_types):
-                    if f"PartType{i}" in infile:
-                        fof_ptypes.append(f"PartType{i}")
+                hdr = infile["Header"].attrs
+                nr_types = hdr["NumPartTypes"][0]
+                if "NumPart_Total" in hdr:
+                    npart_total = hdr["NumPart_Total"].astype(np.int64)
+                    if "NumPart_Total_HighWord" in hdr:
+                        npart_total = npart_total + (
+                            hdr["NumPart_Total_HighWord"].astype(np.int64) << 32
+                        )
+                    for i in range(nr_types):
+                        if npart_total[i] > 0:
+                            fof_ptypes.append(f"PartType{i}")
+                else:
+                    for i in range(nr_types):
+                        if f"PartType{i}" in infile:
+                            fof_ptypes.append(f"PartType{i}")
         fof_ptypes = comm.bcast(fof_ptypes)
 
         # Open the FOF file
