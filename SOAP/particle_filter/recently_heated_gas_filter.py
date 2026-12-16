@@ -122,17 +122,22 @@ class RecentlyHeatedGasFilter:
             Ob0=Omega_b,
         )
 
-        lookback_time_now = cosmology.lookback_time(z_now)
-        lookback_time_limit = lookback_time_now + delta_time.to_astropy()
-        z_limit = z_at_value(cosmology.lookback_time, lookback_time_limit)
+        if cosmology.age(z_now) <= delta_time.to_astropy():
+            # The universe is younger than delta_time, so every AGN
+            # feedback event counts as recent
+            self.a_limit = 0.0 * unyt.dimensionless
+        else:
+            lookback_time_now = cosmology.lookback_time(z_now)
+            lookback_time_limit = lookback_time_now + delta_time.to_astropy()
+            z_limit = z_at_value(cosmology.lookback_time, lookback_time_limit)
 
-        # for some reason, the return type of z_at_value has changed between
-        # astropy versions. We make sure it is not some astropy quantity
-        # before using it.
-        if hasattr(z_limit, "value"):
-            z_limit = z_limit.value
+            # for some reason, the return type of z_at_value has changed between
+            # astropy versions. We make sure it is not some astropy quantity
+            # before using it.
+            if hasattr(z_limit, "value"):
+                z_limit = z_limit.value
 
-        self.a_limit = 1.0 / (1.0 + z_limit) * unyt.dimensionless
+            self.a_limit = 1.0 / (1.0 + z_limit) * unyt.dimensionless
         self.metadata = {
             "delta_time_in_Myr": delta_time.to("Myr").value,
             "a_limit": self.a_limit.value,
@@ -144,11 +149,11 @@ class RecentlyHeatedGasFilter:
             AGN_delta_T = cellgrid.AGN_delta_T
             self.Tmin = AGN_delta_T * 10.0**delta_logT_min
             self.Tmax = AGN_delta_T * 10.0**delta_logT_max
-            self.metadata["AGN_delta_T_in_K"] = (AGN_delta_T.to("K").value,)
-            self.metadata["delta_logT_min"] = (delta_logT_min,)
-            self.metadata["delta_logT_max"] = (delta_logT_max,)
-            self.metadata["Tmin_in_K"] = (self.Tmin.to("K").value,)
-            self.metadata["Tmax_in_K"] = (self.Tmax.to("K").value,)
+            self.metadata["AGN_delta_T_in_K"] = AGN_delta_T.to("K").value
+            self.metadata["delta_logT_min"] = delta_logT_min
+            self.metadata["delta_logT_max"] = delta_logT_max
+            self.metadata["Tmin_in_K"] = self.Tmin.to("K").value
+            self.metadata["Tmax_in_K"] = self.Tmax.to("K").value
 
     def is_recently_heated(
         self, lastAGNfeedback: unyt.unyt_array, temperature: unyt.unyt_array
