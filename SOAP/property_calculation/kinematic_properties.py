@@ -78,6 +78,9 @@ def get_rotation_velocity_luminosity_weighted(
         particle_luminosities_i_band,
         particle_azimuthal_velocities_i_band,
     ) in enumerate(zip(particle_luminosities.T, particle_azimuthal_velocities)):
+        # Leave the value at zero for bands without any luminosity
+        if particle_luminosities_i_band.sum() == 0:
+            continue
         luminosity_weights = (
             particle_luminosities_i_band / particle_luminosities_i_band.sum()
         )
@@ -207,6 +210,9 @@ def get_cylindrical_velocity_dispersion_vector_luminosity_weighted(
         particle_luminosities_i_band,
         particle_cylindrical_velocities_i_band,
     ) in enumerate(zip(particle_luminosities.T, particle_cylindrical_velocities)):
+        # Leave the value at zero for bands without any luminosity
+        if particle_luminosities_i_band.sum() == 0:
+            continue
         luminosity_weights = (
             particle_luminosities_i_band / particle_luminosities_i_band.sum()
         )
@@ -339,9 +345,13 @@ def get_angular_momentum_and_kappa_corot_weighted(
     # it L_i = w_i * (r_i x v_i). We also estimate a total weighted mass in order
     # to return an angular momentum with the correct units.
     if particle_weights is not None:
-        weights = particle_weights / particle_weights.sum() / particle_masses
+        weights_sum = particle_weights.sum()
+        # If all weights are zero we get a zero angular momentum (instead of 0/0)
+        if weights_sum == 0:
+            weights_sum = 1.0 * particle_weights.units
+        weights = particle_weights / weights_sum / particle_masses
         weighted_total_mass = (
-            particle_weights / particle_weights.sum() * particle_masses
+            particle_weights / weights_sum * particle_masses
         ).sum() * len(particle_masses)
 
     # Normal (mass-weighted) definition of the angular momentum.
@@ -401,7 +411,7 @@ def get_angular_momentum_and_kappa_corot_weighted(
             Ri2 = r2 - rdotL**2
 
             # Deal with division by zero (the first particle may be in the centre)
-            mask = Ri2 == 0.0
+            mask = Ri2 <= 0.0
             Ri2[mask] = 1.0 * Ri2.units
 
             # Get kinetic energy in rotation & co-rotation, and hence kappa_corot.
