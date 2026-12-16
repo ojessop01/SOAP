@@ -165,7 +165,7 @@ if __name__ == "__main__":
         args.output_basename.format(snap_nr=args.output_snap_nr) + ".{file_nr}.hdf5"
     )
     if comm_rank == 0:
-        output_dir = os.path.dirname(output_filename)
+        output_dir = os.path.dirname(os.path.abspath(output_filename))
         os.makedirs(output_dir, exist_ok=True)
     comm.barrier()
 

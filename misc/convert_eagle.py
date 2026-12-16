@@ -7,7 +7,7 @@ This script converts EAGLE GADGET snapshots into SWIFT snapshots.
 Usage:
 
   mpirun -- python convert_eagle.py \
-          --snapshot-basename=SNAPSHOT \
+          --snap-basename=SNAPSHOT \
           --particledata-basename=PARTICLE_DATA \
           --subfind-basename=SUBFIND \
           --output-basename=OUTPUT \
@@ -133,8 +133,8 @@ particledata_filename = args.particledata_basename + ".{file_nr}.hdf5"
 subfind_filename = args.subfind_basename + ".{file_nr}.hdf5"
 output_filename = args.output_basename + ".{file_nr}.hdf5"
 membership_filename = args.membership_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
-os.makedirs(os.path.dirname(membership_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(membership_filename)), exist_ok=True)
 
 if comm_rank == 0:
     print("Extracting basic information from EAGLE snapshot header")
@@ -571,9 +571,9 @@ if comm_rank == 0:
                 if h_exponent != 0:
                     conversion_factor *= h**h_exponent
 
-                properties[f"PartType{ptype}"][k][
-                    "conversion_factor"
-                ] = conversion_factor
+                properties[f"PartType{ptype}"][k]["conversion_factor"] = float(
+                    conversion_factor
+                )
 
         # DM mass can be a special case
         properties["dm_mass_in_table"] = False
@@ -585,11 +585,17 @@ if comm_rank == 0:
                 properties["dm_mass_in_table"] = True
 
         # Get list of elements for ElementMassFractions
-        if "ElementMassFractions" in properties.get(f"PartType0", {}):
+        if (
+            "ElementMassFractions" in properties.get("PartType0", {})
+            and "PartType0/ElementAbundance" in infile
+        ):
             elements = sorted(infile["PartType0/ElementAbundance"].keys())
         else:
             elements = None
-        if "ElementMassFractions" in properties.get(f"PartType4", {}):
+        if (
+            "ElementMassFractions" in properties.get("PartType4", {})
+            and "PartType4/ElementAbundance" in infile
+        ):
             star_elements = sorted(infile["PartType4/ElementAbundance"].keys())
             if elements is not None:
                 for i in range(len(elements)):
@@ -638,9 +644,10 @@ for ptype in ptypes:
     pos = snap_file.read(f"PartType{ptype}/Coordinates") / h
     particle_id = snap_file.read(f"PartType{ptype}/ParticleIDs").astype(np.int64)
 
-    cell_indices = (pos // cell_size_cmpc).astype(np.int64)
-    assert np.min(cell_indices) >= 0
-    assert np.max(cell_indices) < n_cell
+    cell_indices = np.clip((pos // cell_size_cmpc).astype(np.int64), 0, n_cell - 1)
+    if cell_indices.shape[0] > 0:
+        assert np.min(cell_indices) >= 0
+        assert np.max(cell_indices) < n_cell
     sort_hash_dtype = [("cell_index", np.int64), ("particle_id", np.int64)]
     sort_hash = np.zeros(cell_indices.shape[0], dtype=sort_hash_dtype)
     sort_hash["cell_index"] += cell_indices[:, 0] * n_cell**2
@@ -701,7 +708,8 @@ for ptype in ptypes:
             arr = psort.fetch_elements(arr, order, comm=comm)
 
         # Convert to SWIFT internal units
-        arr *= prop_info["conversion_factor"]
+        if not np.issubdtype(arr.dtype, np.integer):
+            arr *= prop_info["conversion_factor"]
 
         # Create the units metadata for the SWIFT snapshot
         exponents = prop_info["exponents"]
@@ -854,6 +862,9 @@ for ptype in ptypes:
         group=f"PartType{ptype}",
         attrs={"GroupNr_bound": subhalo_attrs, "FOFGroupIDs": fof_attrs},
     )
+
+# Ensure all ranks have finished writing before rank 0 reopens files
+comm.barrier()
 
 # Add headers to the snapshots
 if comm_rank == 0:

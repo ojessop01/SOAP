@@ -28,11 +28,11 @@ def build_matrix(flattened_matrix):
 
     # Guess number of dimensions based on the first flattened representation.
     for ndim in range(1, 5):
-        if ndim * (ndim + 1) / 2 == len(flattened_matrix[0]):
+        if ndim * (ndim + 1) / 2 == flattened_matrix.shape[1]:
             break
 
     # We check if we found a solution above. If not, the input may be incorrect
-    if ndim * (ndim + 1) / 2 != len(flattened_matrix[0]):
+    if ndim * (ndim + 1) / 2 != flattened_matrix.shape[1]:
         print("Could not find number of dimensions based on input. Exiting.")
         return
 

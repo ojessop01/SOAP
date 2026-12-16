@@ -22,7 +22,7 @@ def test_dataset_values(old_file, new_file, cumulative_path=""):
     if not isinstance(old_file, h5py._hl.group.Group):
         if not (old_file[()] == new_file[()]).all():
             print(
-                f"Value mismatch ({(old_file[()] != new_file[()]).sum()} entries; {(old_file[()] != new_file[()]).sum()/len(old_file[()]) * 100:.5f}% of all) at dataset {cumulative_path[1:]}"
+                f"Value mismatch ({(old_file[()] != new_file[()]).sum()} entries; {(old_file[()] != new_file[()]).sum()/old_file[()].size * 100:.5f}% of all) at dataset {cumulative_path[1:]}"
             )
         return
 

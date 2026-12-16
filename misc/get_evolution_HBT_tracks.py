@@ -62,21 +62,29 @@ def get_SOAP_property_evolution(SOAP_paths, TrackIDs_to_follow, properties):
             [path],
             comm=comm,
         )
+        track_ids = mf.read("InputHalos/HBTplus/TrackId")
         data = {}
         for property in properties:
-            data[property] = mf.read(property)
+            if property == "InputHalos/HBTplus/TrackId":
+                data[property] = track_ids
+            else:
+                data[property] = mf.read(property)
         del mf
 
         # Each rank will find the entry with the TrackID they are supposed to use.
-        order = psort.parallel_match(
-            TrackIDs_to_follow, data["InputHalos/HBTplus/TrackId"]
-        )
+        order = psort.parallel_match(TrackIDs_to_follow, track_ids)
+        has_match = order != -1
 
         # Get the properties we want
         for property in properties:
-            property_evolution[property].append(
-                [psort.fetch_elements(data[property], order, comm=comm)]
+            vals = np.zeros(
+                (len(TrackIDs_to_follow),) + data[property].shape[1:],
+                dtype=data[property].dtype,
             )
+            vals[has_match] = psort.fetch_elements(
+                data[property], order[has_match], comm=comm
+            )
+            property_evolution[property].append([vals])
 
         if comm_rank == 0:
             print("DONE")
@@ -106,7 +114,9 @@ def save_evolution(redshift_evolution, property_evolution, output_file):
     with h5py.File(output_file, "w", driver="mpio", comm=comm) as outfile:
 
         for property in property_evolution.keys():
-            data_to_save = np.concatenate(property_evolution[property]).T
+            data_to_save = np.swapaxes(
+                np.concatenate(property_evolution[property]), 0, 1
+            )
 
             names = property.split("/")
             group_name = "/".join(names[:-1])
@@ -151,8 +161,8 @@ def get_track_evolution(SOAP_basedir, output_file, track_path, property_path):
     SOAP_paths = sorted(glob(f"{SOAP_basedir}/halo_properties_*.hdf5"))
 
     # Load which subhaloes and properties we are interested in.
-    tracks = np.loadtxt(track_path, int)
-    properties = np.loadtxt(property_path, str)
+    tracks = np.loadtxt(track_path, int, ndmin=1)
+    properties = np.loadtxt(property_path, str, ndmin=1)
 
     if comm_rank == 0:
         print(

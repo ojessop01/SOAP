@@ -106,6 +106,7 @@ def reorder_swift_fof(snapshot1, snapshot2, snap_nr, output_name):
         snapfile2.write(
             snap2_data, elements_per_file, filenames=output_name, mode=mode, group=ptype
         )
+        create_file = False
 
         # Tidy up before we do the next particle type
         del snap1_data

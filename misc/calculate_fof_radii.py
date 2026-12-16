@@ -100,9 +100,9 @@ parser.add_argument(
     "--reset-ids",
     action="store_true",
     help=(
-        "Whether to set the group ids in the FOF catalgoues to 1...N ",
-        "(This is required for some runs as there was a bug where the incorrect",
-        "IDs were output)",
+        "Whether to set the group ids in the FOF catalgoues to 1...N "
+        "(This is required for some runs as there was a bug where the incorrect "
+        "IDs were output)"
     ),
 )
 
@@ -114,7 +114,7 @@ if args.single_fof_file:
 else:
     fof_filename = args.fof_basename + ".{file_nr}.hdf5"
     output_filename = args.output_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
 
 if comm_rank == 0:
     start_time = time.time()
@@ -210,7 +210,9 @@ for i_file in range(
         h5py.File(src_filename, "r") as src_file,
         h5py.File(dst_filename, "w") as dst_file,
     ):
-        rel_filename = os.path.relpath(src_filename, os.path.dirname(dst_filename))
+        rel_filename = os.path.relpath(
+            src_filename, os.path.dirname(os.path.abspath(dst_filename))
+        )
         copy_object(src_file, dst_file, rel_filename)
 
 # Load FOF catalogue
@@ -367,6 +369,8 @@ fof_file.write(
     attrs=unit_attrs,
 )
 
+comm.barrier()
+
 if (comm_rank == 0) and (not args.single_fof_file):
 
     # Create virtual file
@@ -401,7 +405,7 @@ if (comm_rank == 0) and (not args.single_fof_file):
             for i_file in range(nr_files):
                 src_filename = output_filename.format(file_nr=i_file)
                 rel_filename = os.path.relpath(
-                    src_filename, os.path.dirname(dst_filename)
+                    src_filename, os.path.dirname(os.path.abspath(dst_filename))
                 )
                 count = counts[i_file]
                 layout[offset : offset + count] = h5py.VirtualSource(
