@@ -57,16 +57,16 @@ def locate_files(basename):
 def read_group_file(filename):
     usecols = (0, 1, 5, 7, 8, 9, 10, 45)
     dtype = [
-        ("ID", "i4"),
-        ("DescID", "i4"),
+        ("ID", "i8"),
+        ("DescID", "i8"),
         ("Rvir", "f4"),
         ("Np", "i8"),
         ("X", "f4"),
         ("Y", "f4"),
         ("Z", "f4"),
-        ("PID", "i4"),
+        ("PID", "i8"),
     ]
-    return np.genfromtxt(filename, usecols=usecols, dtype=dtype)
+    return np.genfromtxt(filename, usecols=usecols, dtype=dtype, ndmin=1)
 
 
 def read_rockstar_groupnr(basename):
@@ -203,7 +203,7 @@ def read_rockstar_catalogue(comm, basename, a_unit, registry, boxsize):
         x = data["X"]
         y = data["Y"]
         z = data["Z"]
-        local_halo["cofp"].append(np.concatenate([x, y, z], axis=1))
+        local_halo["cofp"].append(np.column_stack((x, y, z)))
 
         parent_id = data["PID"]
         local_halo["is_central"].append(parent_id == -1)
@@ -233,6 +233,10 @@ def read_rockstar_catalogue(comm, basename, a_unit, registry, boxsize):
             local_halo[name] = np.array([]).reshape(-1, 3)
         else:
             local_halo[name] = np.array([])
+
+        if name in ("cofp", "search_radius"):
+            # Use the same dtype on all ranks, including those with no files
+            local_halo[name] = local_halo[name].astype(np.float64)
 
         if name == "cofp":
             # Rockstar units are Mpc/h (comoving)

@@ -19,7 +19,9 @@ def read_vr_datasets(vr_basename, file_type, datasets, return_file_nr=None):
     Parallel read of datasets from VR split over any number of files
     """
     # Make a format string for the filename
-    filename_format = vr_basename + "." + file_type + ".%(file_nr)d"
+    filename_format = vr_basename + "." + file_type
+    if not os.path.exists(filename_format):
+        filename_format += ".%(file_nr)d"
 
     # Open the file
     vr_file = phdf5.MultiFile(filename_format, file_nr_dataset="Num_of_files")
@@ -70,7 +72,15 @@ def read_vr_lengths_and_offsets(vr_basename):
     """
 
     # Find number of VR output files
-    fname = vr_basename + ".catalog_particles.0"
+    if comm_rank == 0:
+        if os.path.exists(vr_basename + ".catalog_particles"):
+            suffix = ""
+        else:
+            suffix = ".%(file_nr)d"
+    else:
+        suffix = None
+    suffix = comm.bcast(suffix)
+    fname = vr_basename + ".catalog_particles" + suffix % {"file_nr": 0}
     if comm_rank == 0:
         infile = h5py.File(fname, "r")
         nr_files = infile["Num_of_files"][0]
@@ -89,10 +99,12 @@ def read_vr_lengths_and_offsets(vr_basename):
     for file_nr in range(
         first_file[comm_rank], first_file[comm_rank] + files_on_rank[comm_rank]
     ):
-        fname = vr_basename + (".catalog_particles.%d" % file_nr)
+        fname = vr_basename + ".catalog_particles" + suffix % {"file_nr": file_nr}
         with h5py.File(fname, "r") as infile:
             nr_ids_bound.append(infile["Particle_IDs"].shape[0])
-        fname = vr_basename + (".catalog_particles.unbound.%d" % file_nr)
+        fname = vr_basename + (
+            ".catalog_particles.unbound" + suffix % {"file_nr": file_nr}
+        )
         with h5py.File(fname, "r") as infile:
             nr_ids_unbound.append(infile["Particle_IDs"].shape[0])
 
@@ -275,7 +287,9 @@ def read_vr_catalogue(comm, basename, a_unit, registry, boxsize):
     )
 
     # Read in positions and radius of each halo, distributed over all MPI ranks
-    mf = phdf5.MultiFile(vr_filename("properties"), file_nr_dataset="Num_of_files")
+    mf = phdf5.MultiFile(
+        vr_filename("properties"), file_nr_dataset="Num_of_files", comm=comm
+    )
     local_halo = mf.read(datasets)
 
     # Read numbers of bound and unbound particles in each halo
@@ -284,7 +298,9 @@ def read_vr_catalogue(comm, basename, a_unit, registry, boxsize):
     )
 
     # Read parent halo ID from the .catalog_groups files
-    mf = phdf5.MultiFile(vr_filename("catalog_groups"), file_nr_dataset="Num_of_files")
+    mf = phdf5.MultiFile(
+        vr_filename("catalog_groups"), file_nr_dataset="Num_of_files", comm=comm
+    )
     local_halo.update(mf.read(["Parent_halo_ID"]))
 
     # Compute array index of each halo
@@ -330,7 +346,7 @@ def read_vr_catalogue(comm, basename, a_unit, registry, boxsize):
         length_conversion = (1.0 / a) * length_unit_to_kpc / 1000.0  # to comoving Mpc
     else:
         # File contains comoving 1/h units
-        length_conversion = h * length_unit_to_kpc / 1000.0  # to comoving Mpc
+        length_conversion = (1.0 / h) * length_unit_to_kpc / 1000.0  # to comoving Mpc
 
     # Convert units and wrap in unyt_arrays
     for name in local_halo:
@@ -450,7 +466,9 @@ def read_vr_group_sizes(basename, suffix, comm):
     )
 
     # Read offsets from the catalog_groups files
-    mf = phdf5.MultiFile(vr_filename("catalog_groups"), file_nr_dataset="Num_of_files")
+    mf = phdf5.MultiFile(
+        vr_filename("catalog_groups"), file_nr_dataset="Num_of_files", comm=comm
+    )
     offset_bound, offset_unbound, group_size = mf.read(
         ("Offset", "Offset_unbound", "Group_Size"), unpack=True
     )
