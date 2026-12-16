@@ -99,6 +99,12 @@ class StellarAgeCalculator:
         self.age_lookup = (
             unyt.unyt_array.from_astropy(cosmology.lookback_time(z)).to("Myr") - t_now
         )
+        # Precompute uniform-grid parameters for O(1) pure-NumPy lookup
+        self._a0 = float(self.a_lookup[0])
+        self._a_max_idx = len(self.a_lookup) - 1
+        self._inv_da = float(self._a_max_idx / (self.a_lookup[-1] - self.a_lookup[0]))
+        self._age_lut_val = np.asarray(self.age_lookup.value, dtype=np.float64)
+        self._age_units = self.age_lookup.units
 
     def stellar_age(self, birth_a: unyt.unyt_array) -> unyt.unyt_array:
         """
@@ -110,4 +116,14 @@ class StellarAgeCalculator:
 
         Returns the corresponding stellar ages in physical time.
         """
-        return np.interp(birth_a, self.a_lookup, self.age_lookup)
+        a_val = np.asarray(
+            birth_a.value if hasattr(birth_a, "value") else birth_a, dtype=np.float64
+        )
+        # Direct O(1) linear interpolation on uniform grid matching np.interp clamping
+        x = np.clip((a_val - self._a0) * self._inv_da, 0.0, float(self._a_max_idx))
+        idx = np.minimum(x.astype(np.intp), self._a_max_idx - 1)
+        frac = x - idx
+        ages = self._age_lut_val[idx] + frac * (
+            self._age_lut_val[idx + 1] - self._age_lut_val[idx]
+        )
+        return unyt.unyt_array(ages, units=self._age_units)

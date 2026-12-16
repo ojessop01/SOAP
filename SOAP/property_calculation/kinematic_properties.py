@@ -9,8 +9,9 @@ distributions.
 We put them in a separate file to facilitate unit testing.
 """
 
+import math
 import numpy as np
-from typing import Union, Tuple
+from typing import Optional, Union, Tuple
 import unyt
 
 
@@ -263,6 +264,21 @@ def get_angular_momentum(
     return (mass[:, None] * np.cross(prel, vrel)).sum(axis=0)
 
 
+
+_G_CACHE = {}
+
+
+def _get_G_value(registry, mass_units, radius_units):
+    key = (id(registry), mass_units, radius_units)
+    val = _G_CACHE.get(key)
+    if val is None:
+        G_unit = unyt.Unit("newton_G", registry=registry)
+        g_qty = unyt.unyt_quantity(1.0, units=G_unit, registry=registry)
+        val = (g_qty, G_unit)
+        _G_CACHE[key] = val
+    return val
+
+
 def get_angular_momentum_and_kappa_corot_weighted(
     particle_masses: unyt.unyt_array,
     particle_positions: unyt.unyt_array,
@@ -283,143 +299,88 @@ def get_angular_momentum_and_kappa_corot_weighted(
     It uses the given reference position and velocity as the spatial and velocity
     centres. It optionally returns the total mass and total weight value of
     counterrotating particles.
-
-    We use this function if both kappa_corot and the angular momentum vector are
-    requested, as it is more efficient than get_angular_momentum() and
-    get_kappa_corot() (if that would even exist).
-
-    Parameters:
-     - particle_masses: unyt.unyt_array
-       Masses of the particles.
-     - particle_positions: unyt.unyt_array
-       Position of the particles.
-     - particle_velocities: unyt.unyt_array
-       Velocities of the particles.
-     - particle_weights: unyt.unyt_array or None
-       Weights given to each particle when computing the total angular momentum.
-       If not provided, this function returns the mass-weighted inertia tensor.
-     - reference_position: unyt.unyt_array or None
-       Reference position used as centre for the angular momentum calculation.
-       particle_positions and reference_position are assumed to use the same reference point upon
-       entry into this function. If None, particle_positions is assumed to be already using
-       the desired referece point.
-     - reference_velocity: unyt.unyt_array or None
-       Reference point in velocity space for the angular momentum calculation.
-       particle_velocities and reference_velocity are assumed to use the same reference point upon
-       entry into this function. If None, particle_velocities is assumed to be already using
-       the desired reference point.
-     - do_counterrot_mass: bool
-       Also compute the counterrotating mass?
-     - do_counterrot_weight: bool
-       Also compute the counterrotating weight quantity?
-
-    Returns:
-     - The weighted total angular momentum vector, or if no weights are provided,
-       the usual definition of angular momentum.
-     - The ratio of the kinetic energy in counterrotating movement and the total
-       kinetic energy, kappa_corot.
-     - The total mass of counterrotating particles if do_counterrot_mass == True.
-     - The total weight of counterrotating particles if do_counterrot_weight == True.
     """
+    reg = particle_masses.units.registry
+    m = np.asarray(particle_masses.value, dtype=np.float64)
+    p = np.asarray(particle_positions.value, dtype=np.float64)
+    v = np.asarray(particle_velocities.value, dtype=np.float64)
 
-    if reference_position is None:
-        prel = particle_positions
-    else:
-        prel = particle_positions - reference_position[None, :]
-    if reference_velocity is None:
-        vrel = particle_velocities
-    else:
-        vrel = particle_velocities - reference_velocity[None, :]
+    if reference_position is not None:
+        p = p - np.asarray(reference_position.to_value(particle_positions.units), dtype=np.float64)[None, :]
+    if reference_velocity is not None:
+        v = v - np.asarray(reference_velocity.to_value(particle_velocities.units), dtype=np.float64)[None, :]
 
-    # We compute the normal angular momentum because we require it for the
-    # kinetic energy calculation in kappa_corot.
-    Lpart = particle_masses[:, None] * np.cross(prel, vrel)
+    rxv = np.cross(p, v)
+    Lpart = m[:, None] * rxv
 
-    # If we weight the angular momentum, divide by the particle mass so that
-    # it L_i = w_i * (r_i x v_i). We also estimate a total weighted mass in order
-    # to return an angular momentum with the correct units.
     if particle_weights is not None:
-        weights = particle_weights / particle_weights.sum() / particle_masses
-        weighted_total_mass = (
-            particle_weights / particle_weights.sum() * particle_masses
-        ).sum() * len(particle_masses)
-
-    # Normal (mass-weighted) definition of the angular momentum.
+        w = np.asarray(particle_weights.value, dtype=np.float64)
+        w_sum = float(w.sum())
+        w_norm = w / w_sum
+        weighted_total_mass = float(np.dot(w_norm, m)) * m.shape[0]
+        Ltot_v = weighted_total_mass * (w_norm @ rxv)
     else:
-        weights = np.ones(1)
-        weighted_total_mass = 1
+        Ltot_v = Lpart.sum(axis=0)
 
-    # Weighted average of the (specific) angular momentum. We multiply by the
-    # weighted total mass to have the correct units for angular momentum, but we
-    # are only really interested in its direction.
-    Ltot = weighted_total_mass * (weights[:, None] * Lpart).sum(axis=0)
-    Lnrm = np.linalg.norm(Ltot)
-
-    # Define the output variables that we will use. Unit registry is the same for
-    # all fields, hence why we use particle_masses.units.registry
-    kappa_corot = unyt.unyt_array(
-        0.0,
-        dtype=np.float32,
-        units="dimensionless",
-        registry=particle_masses.units.registry,
+    Lnrm = math.sqrt(
+        Ltot_v[0] * Ltot_v[0] + Ltot_v[1] * Ltot_v[1] + Ltot_v[2] * Ltot_v[2]
     )
 
-    if do_counterrot_mass:
+    kappa_val = 0.0
+    m_cr_val = 0.0
+    w_cr_val = 0.0
+
+    if Lnrm > 0.0:
+        K = 0.5 * float(np.einsum("i,ij,ij->", m, v, v))
+        if K > 0.0 or do_counterrot_mass or do_counterrot_weight:
+            Ldir = Ltot_v / Lnrm
+            Li = Lpart @ Ldir
+
+            if K > 0.0:
+                r2 = np.einsum("ij,ij->i", p, p)
+                rdotL = p @ Ldir
+                Ri2 = r2 - rdotL * rdotL
+                corot = (Ri2 != 0.0) & (Li > 0.0)
+                if np.any(corot):
+                    Kcorot = 0.5 * float(
+                        np.sum(Li[corot] ** 2 / (m[corot] * Ri2[corot]))
+                    )
+                    kappa_val = Kcorot / K
+
+            if do_counterrot_mass:
+                m_cr_val = float(m[Li < 0.0].sum())
+
+            if do_counterrot_weight:
+                w_cr_val = float(w[Li < 0.0].sum())
+
+    Ltot = unyt.unyt_array(
+        Ltot_v,
+        units=particle_masses.units
+        * particle_positions.units
+        * particle_velocities.units,
+        registry=reg,
+    )
+    kappa_corot = unyt.unyt_array(
+        kappa_val, dtype=np.float32, units="dimensionless", registry=reg
+    )
+
+    if do_counterrot_mass and do_counterrot_weight:
         M_counterrot = unyt.unyt_array(
-            0.0,
-            dtype=np.float32,
-            units=particle_masses.units,
-            registry=particle_masses.units.registry,
+            m_cr_val, dtype=np.float32, units=particle_masses.units, registry=reg
         )
-
-    if do_counterrot_weight:
         W_counterrot = unyt.unyt_array(
-            0.0,
-            dtype=np.float32,
-            units=particle_weights.units,
-            registry=particle_masses.units.registry,
+            w_cr_val, dtype=np.float32, units=particle_weights.units, registry=reg
         )
-
-    if Lnrm > 0.0 * Lnrm.units:
-
-        # Total kinetic energy
-        K = 0.5 * (particle_masses[:, None] * vrel**2).sum()
-
-        # Angular momentum of individual particles projected along the weighted
-        # angular momentum direction.
-        if K > 0.0 * K.units or do_counterrot_mass:
-            Ldir = Ltot / Lnrm
-            Li = (Lpart * Ldir[None, :]).sum(axis=1)
-
-        if K > 0.0 * K.units:
-
-            # Distance to origin of the coordinate system.
-            r2 = prel[:, 0] ** 2 + prel[:, 1] ** 2 + prel[:, 2] ** 2
-
-            # Get distance to axis of rotation for each particle.
-            rdotL = (prel * Ldir[None, :]).sum(axis=1)
-            Ri2 = r2 - rdotL**2
-
-            # Deal with division by zero (the first particle may be in the centre)
-            mask = Ri2 == 0.0
-            Ri2[mask] = 1.0 * Ri2.units
-
-            # Get kinetic energy in rotation & co-rotation, and hence kappa_corot.
-            Krot = 0.5 * (Li**2 / (particle_masses * Ri2))
-            Kcorot = Krot[(~mask) & (Li > 0.0 * Li.units)].sum()
-            kappa_corot += Kcorot / K
-
-        if do_counterrot_mass:
-            M_counterrot += particle_masses[Li < 0.0 * Li.units].sum()
-
-        if do_counterrot_weight:
-            W_counterrot += particle_weights[Li < 0.0 * Li.units].sum()
-
-    if do_counterrot_mass & do_counterrot_weight:
         return Ltot, kappa_corot, M_counterrot, W_counterrot
     elif do_counterrot_weight:
+        W_counterrot = unyt.unyt_array(
+            w_cr_val, dtype=np.float32, units=particle_weights.units, registry=reg
+        )
         return Ltot, kappa_corot, W_counterrot
     elif do_counterrot_mass:
+        M_counterrot = unyt.unyt_array(
+            m_cr_val, dtype=np.float32, units=particle_masses.units, registry=reg
+        )
         return Ltot, kappa_corot, M_counterrot
     else:
         return Ltot, kappa_corot
@@ -441,10 +402,6 @@ def get_angular_momentum_and_kappa_corot_mass_weighted(
     for the particles with the given masses, positions and velocities, and using
     the given reference position and velocity as centre of mass (velocity). It
     optionally returns the total mass of counterrotating particles.
-
-    This function calls get_angular_momentum_and_kappa_corot_weighted without
-    weighting particles. See get_angular_momentum_and_kappa_corot_weighted for
-    input parameters and outputs.
     """
     return get_angular_momentum_and_kappa_corot_weighted(
         particle_masses=particle_masses,
@@ -476,84 +433,105 @@ def get_angular_momentum_and_kappa_corot_luminosity_weighted(
     and using the given reference position and velocity as the spatial and velocity
     centres. It optionally returns the total mass and total luminosity of counterrotating
     particles.
-
-    This function calls get_angular_momentum_and_kappa_corot_weighted and weights
-    particles by their luminosity in a given band. See
-    get_angular_momentum_and_kappa_corot_weighted for input parameters and outputs.
     """
+    reg = particle_masses.units.registry
+    m = np.asarray(particle_masses.value, dtype=np.float64)
+    p = np.asarray(particle_positions.value, dtype=np.float64)
+    v = np.asarray(particle_velocities.value, dtype=np.float64)
+    L = np.asarray(particle_luminosities.value, dtype=np.float64)
 
-    number_luminosity_bands = particle_luminosities.shape[1]
+    if reference_position is not None:
+        p = p - np.asarray(reference_position.to_value(particle_positions.units), dtype=np.float64)[None, :]
+    if reference_velocity is not None:
+        v = v - np.asarray(reference_velocity.to_value(particle_velocities.units), dtype=np.float64)[None, :]
 
-    # Create output arrays depending on what we have requested.
+    # Compute band-independent kinematic quantities ONCE across all luminosity bands
+    rxv = np.cross(p, v)
+    Lpart = m[:, None] * rxv
+    K = 0.5 * float(np.einsum("i,ij,ij->", m, v, v))
+    r2 = np.einsum("ij,ij->i", p, p)
+
+    number_luminosity_bands = L.shape[1]
+    Ltot_out = np.zeros(3 * number_luminosity_bands, dtype=np.float32)
+    kappa_out = np.zeros(number_luminosity_bands, dtype=np.float32)
+    if do_counterrot_mass:
+        M_cr_out = np.zeros(number_luminosity_bands, dtype=np.float32)
+    if do_counterrot_luminosity:
+        L_cr_out = np.zeros(number_luminosity_bands, dtype=np.float32)
+
+    L_sums = L.sum(axis=0)
+    w_norm = L / L_sums[None, :]
+    wt_mass = (m @ w_norm) * m.shape[0]
+    Ltot_all = (w_norm.T @ rxv) * wt_mass[:, None]
+
+    for i_band in range(number_luminosity_bands):
+        lt = Ltot_all[i_band]
+        Ltot_out[3 * i_band : 3 * (i_band + 1)] = lt
+        lnrm = math.sqrt(lt[0] * lt[0] + lt[1] * lt[1] + lt[2] * lt[2])
+        if lnrm > 0.0:
+            Ldir = lt / lnrm
+            Li = Lpart @ Ldir
+            if K > 0.0:
+                rdotL = p @ Ldir
+                Ri2 = r2 - rdotL * rdotL
+                corot = (Ri2 != 0.0) & (Li > 0.0)
+                if np.any(corot):
+                    Kcorot = 0.5 * float(
+                        np.sum(Li[corot] ** 2 / (m[corot] * Ri2[corot]))
+                    )
+                    kappa_out[i_band] = Kcorot / K
+            if do_counterrot_mass or do_counterrot_luminosity:
+                neg = Li < 0.0
+                if do_counterrot_mass:
+                    M_cr_out[i_band] = float(m[neg].sum())
+                if do_counterrot_luminosity:
+                    L_cr_out[i_band] = float(L[neg, i_band].sum())
+
     Ltot = unyt.unyt_array(
-        np.zeros(3 * number_luminosity_bands),
+        Ltot_out,
         dtype=np.float32,
         units=particle_masses.units
         * particle_positions.units
         * particle_velocities.units,
-        registry=particle_masses.units.registry,
+        registry=reg,
     )
     kappa_corot = unyt.unyt_array(
-        np.zeros(number_luminosity_bands),
-        dtype=np.float32,
-        units="dimensionless",
-        registry=particle_masses.units.registry,
+        kappa_out, dtype=np.float32, units="dimensionless", registry=reg
     )
-    if do_counterrot_mass:
+
+    if do_counterrot_mass and do_counterrot_luminosity:
         M_counterrot = unyt.unyt_array(
-            np.zeros(number_luminosity_bands),
-            dtype=np.float32,
-            units=particle_masses.units,
-            registry=particle_masses.units.registry,
+            M_cr_out, dtype=np.float32, units=particle_masses.units, registry=reg
         )
-    if do_counterrot_luminosity:
         L_counterrot = unyt.unyt_array(
-            np.zeros(number_luminosity_bands),
+            L_cr_out,
             dtype=np.float32,
             units=particle_luminosities.units,
             registry=particle_luminosities.units.registry,
         )
-
-    for i_band, particle_luminosities_i_band in enumerate(particle_luminosities.T):
-        output = get_angular_momentum_and_kappa_corot_weighted(
-            particle_masses=particle_masses,
-            particle_positions=particle_positions,
-            particle_velocities=particle_velocities,
-            particle_weights=particle_luminosities_i_band,
-            reference_position=reference_position,
-            reference_velocity=reference_velocity,
-            do_counterrot_mass=do_counterrot_mass,
-            do_counterrot_weight=do_counterrot_luminosity,
-        )
-
-        # These entries are always in the same order.
-        Ltot[3 * i_band : 3 * (i_band + 1)] = output[0]
-        kappa_corot[i_band] = output[1]
-
-        # Need to handle different combinations of output requests.
-        if do_counterrot_mass & do_counterrot_luminosity:
-            M_counterrot[i_band] = output[2]
-            L_counterrot[i_band] = output[3]
-            continue
-        elif do_counterrot_mass:
-            M_counterrot[i_band] = output[2]
-            continue
-        elif do_counterrot_luminosity:
-            L_counterrot[i_band] = output[2]
-            continue
-
-    if do_counterrot_mass & do_counterrot_luminosity:
         return Ltot, kappa_corot, M_counterrot, L_counterrot
     elif do_counterrot_luminosity:
+        L_counterrot = unyt.unyt_array(
+            L_cr_out,
+            dtype=np.float32,
+            units=particle_luminosities.units,
+            registry=particle_luminosities.units.registry,
+        )
         return Ltot, kappa_corot, L_counterrot
     elif do_counterrot_mass:
+        M_counterrot = unyt.unyt_array(
+            M_cr_out, dtype=np.float32, units=particle_masses.units, registry=reg
+        )
         return Ltot, kappa_corot, M_counterrot
     else:
         return Ltot, kappa_corot
 
 
 def get_vmax(
-    mass: unyt.unyt_array, radius: unyt.unyt_array, nskip: int = 0
+    mass: unyt.unyt_array,
+    radius: unyt.unyt_array,
+    nskip: int = 0,
+    isort: Optional[np.ndarray] = None,
 ) -> Tuple[unyt.unyt_quantity, unyt.unyt_quantity]:
     """
     Get the maximum circular velocity of a particle distribution.
@@ -569,28 +547,53 @@ def get_vmax(
        Radius of the particles.
      - nskip: int
        Number of particles to skip
+     - isort: np.ndarray or None
+       Optional precomputed argsort of `radius`.
 
     Returns:
      - Radius at which the maximum circular velocity is reached.
      - Maximum circular velocity.
     """
-    # obtain the gravitational constant in the right units
-    # (this is read from the snapshot metadata, and is hence
-    # guaranteed to be consistent with the value used by SWIFT)
-    G = unyt.Unit("newton_G", registry=mass.units.registry)
-    isort = np.argsort(radius)
-    ordered_radius = radius[isort]
-    cumulative_mass = mass[isort].cumsum()
-    nskip = max(
-        nskip, np.argmin(np.isclose(ordered_radius, 0.0 * ordered_radius.units))
-    )
+    reg = mass.units.registry
+    _, G = _get_G_value(reg, mass.units, radius.units)
+
+    r_val = np.asarray(radius.value, dtype=np.float64)
+    m_val = np.asarray(mass.value, dtype=np.float64)
+    if isort is None:
+        isort = np.argsort(r_val)
+    ordered_radius = r_val[isort]
+    cumulative_mass = np.cumsum(m_val[isort], dtype=np.float64)
+
+    # Match np.argmin(np.isclose(ordered_radius, 0.0, atol=1e-8)) in O(log N)
+    # Note: if all elements are <= 1e-8, original np.argmin returns 0, then
+    # ordered_radius[0] == 0 catches exact zeros. Preserve exact behavior:
+    zero_end = int(np.searchsorted(ordered_radius, 1e-8, side="right"))
+    if zero_end == ordered_radius.shape[0]:
+        zero_end = 0
+    nskip = max(nskip, zero_end)
+
     ordered_radius = ordered_radius[nskip:]
-    if len(ordered_radius) == 0 or ordered_radius[0] == 0:
-        return 0.0 * radius.units, np.sqrt(0.0 * G * mass.units / radius.units)
+    if ordered_radius.shape[0] == 0 or ordered_radius[0] == 0.0:
+        return (
+            unyt.unyt_quantity(0.0, units=radius.units, registry=reg),
+            np.sqrt(
+                unyt.unyt_quantity(
+                    0.0, units=G * mass.units / radius.units, registry=reg
+                )
+            ),
+        )
     cumulative_mass = cumulative_mass[nskip:]
     v_over_G = cumulative_mass / ordered_radius
-    imax = np.argmax(v_over_G)
-    return ordered_radius[imax], np.sqrt(v_over_G[imax] * G)
+    imax = int(np.argmax(v_over_G))
+    r_vmax = unyt.unyt_quantity(
+        float(ordered_radius[imax]), units=radius.units, registry=reg
+    )
+    vmax = np.sqrt(
+        unyt.unyt_quantity(
+            float(v_over_G[imax]), units=G * mass.units / radius.units, registry=reg
+        )
+    )
+    return r_vmax, vmax
 
 
 if __name__ == "__main__":
