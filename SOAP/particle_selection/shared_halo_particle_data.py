@@ -25,6 +25,7 @@ import numpy as np
 from numpy.typing import NDArray
 import unyt
 
+from SOAP.catalogue_readers.read_swift_fof import DEFAULT_NULL_FOF_ID
 from SOAP.core.dataset_names import mass_dataset
 from SOAP.core.lazy_properties import lazy_property
 from SOAP.core.snapshot_datasets import SnapshotDatasets
@@ -232,7 +233,7 @@ class SharedHaloParticleData:
             bound_elsewhere = (groupnr >= 0) & (groupnr != self.index)
             del groupnr
             fofid = self.get_dataset(f"{ptype}/FOFGroupIDs")[in_halo]
-            same_fof = fofid == fofid_central
+            same_fof = (fofid == fofid_central) & (fofid != DEFAULT_NULL_FOF_ID)
             del fofid
             satellite.append(bound_elsewhere & same_fof)
             external.append(bound_elsewhere & ~same_fof)
@@ -271,7 +272,8 @@ class SharedHaloParticleData:
             self.nu_mass = numass
             self.nu_radius = nur
             self.nu_softening = (
-                np.ones_like(nur) * self.softening_of_parttype["PartType6"]
+                np.ones(nur.shape, dtype=np.float64)
+                * self.softening_of_parttype["PartType6"]
             )
             all_mass = np.concatenate([self.mass, numass / unyt.dimensionless])
             all_r = np.concatenate([self.radius, nur])
@@ -300,7 +302,12 @@ class SharedHaloParticleData:
         # Note that because of the definition of the halo centre, the first
         # particle *should* be at r=0. We need to manually exclude it, in case round
         # off error places it at a very small non-zero radius.
-        nskip = max(1, np.argmax(ordered_radius > 0.0 * ordered_radius.units))
+        positive = ordered_radius > 0.0 * ordered_radius.units
+        if np.any(positive):
+            nskip = max(1, np.argmax(positive))
+        else:
+            # all particles are at r=0, so we cannot compute a density
+            nskip = len(ordered_radius)
         self.ordered_radius = ordered_radius[nskip:]
         self.cumulative_mass = cumulative_mass[nskip:]
         self.nr_parts = len(self.ordered_radius)
