@@ -58,10 +58,14 @@ def get_weighted_inertia_tensor(
     if particle_weights.shape[0] < min_particles:
         return None
 
+    # Ensure we have consistent units
+    R = sphere_radius.to("kpc")
+    particle_positions = particle_positions.to("kpc")
+
     # Remove particles at centre if calculating reduced tensor
     if reduced:
         norm = np.linalg.norm(particle_positions, axis=1) ** 2
-        mask = np.logical_not(np.isclose(norm, 0))
+        mask = norm > 0
 
         norm = norm[mask]
         particle_weights = particle_weights[mask]
@@ -70,10 +74,6 @@ def get_weighted_inertia_tensor(
     # Set stopping criteria
     tol = 0.0001
     q = 1000
-
-    # Ensure we have consistent units
-    R = sphere_radius.to("kpc")
-    particle_positions = particle_positions.to("kpc")
 
     # Start with a sphere of size equal to the initial aperture
     eig_val = [1, 1, 1]
@@ -102,7 +102,13 @@ def get_weighted_inertia_tensor(
         # time we calculate how many particles are within the sphere.
         if (i_iter == 0) and (np.sum(r <= 1) < min_particles):
             return None
-        weight = particle_weights / np.sum(particle_weights[r <= 1])
+        w_sum = np.sum(particle_weights[r <= 1])
+        if w_sum == 0:
+            if i_iter == 0:
+                return None
+            tensor.fill(0)
+            break
+        weight = particle_weights / w_sum
         weight[r > 1] = 0
 
         # Check if we have exceeded the search radius. For subhalo_properties we
@@ -124,8 +130,8 @@ def get_weighted_inertia_tensor(
         # Handle overflows into negative values of very small eigenvalues
         eig_val = np.abs(eig_val)
 
-        # Handle cases where there is only one particle after iterating.
-        if q == 0:
+        # Handle cases where eigenvalues collapse to zero (e.g. collinear/coplanar particles).
+        if eig_val[-1] == 0 or eig_val[0] == 0:
             tensor.fill(0)
             break
 
@@ -281,10 +287,14 @@ def get_weighted_projected_inertia_tensor(
     else:
         raise AttributeError(f"Invalid axis: {axis}!")
 
+    # Ensure we have consistent units
+    R = radius.to("kpc")
+    projected_position = projected_position.to("kpc")
+
     # Remove particles at centre if calculating reduced tensor
     if reduced:
         norm = np.linalg.norm(projected_position, axis=1) ** 2
-        mask = np.logical_not(np.isclose(norm, 0))
+        mask = norm > 0
 
         norm = norm[mask]
         particle_weights = particle_weights[mask]
@@ -293,10 +303,6 @@ def get_weighted_projected_inertia_tensor(
     # Set stopping criteria
     tol = 0.0001
     q = 1000
-
-    # Ensure we have consistent units
-    R = radius.to("kpc")
-    projected_position = projected_position.to("kpc")
 
     # Start with a circle of size equal to the initial aperture
     eig_val = [1, 1]
@@ -321,7 +327,13 @@ def get_weighted_projected_inertia_tensor(
         # time we calculate how many particles are within the circle.
         if (i_iter == 0) and (np.sum(r <= 1) < min_particles):
             return None
-        weight = particle_weights / np.sum(particle_weights[r <= 1])
+        w_sum = np.sum(particle_weights[r <= 1])
+        if w_sum == 0:
+            if i_iter == 0:
+                return None
+            tensor.fill(0)
+            break
+        weight = particle_weights / w_sum
         weight[r > 1] = 0
 
         # Calculate inertia tensor
@@ -338,8 +350,8 @@ def get_weighted_projected_inertia_tensor(
         # Handle overflows into negative values of very small eigenvalues
         eig_val = np.abs(eig_val)
 
-        # Handle cases where there is only one particle after iterating.
-        if q == 0:
+        # Handle cases where eigenvalues collapse to zero (e.g. collinear particles).
+        if eig_val[-1] == 0 or eig_val[0] == 0:
             tensor.fill(0)
             break
 
