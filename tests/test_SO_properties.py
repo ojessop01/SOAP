@@ -215,7 +215,15 @@ def test_SO_properties_random_halo():
                 ] = (0.1 * rmax, "Dummy value to force correct behaviour")
             input_halo_copy = input_halo.copy()
             input_data_copy = input_data.copy()
-            prop_calc.calculate(input_halo, rmax, input_data, halo_result)
+            search_radius = rmax
+            while True:
+                try:
+                    prop_calc.calculate(
+                        input_halo, search_radius, input_data, halo_result
+                    )
+                    break
+                except SearchRadiusTooSmallError:
+                    search_radius *= 2.0
             # make sure the calculation does not change the input
             assert input_halo_copy == input_halo
             assert input_data_copy == input_data
@@ -338,7 +346,15 @@ def test_SO_properties_random_halo():
                     input_data["PartType0"][dset] = data["PartType0"][dset]
             input_halo_copy = input_halo.copy()
             input_data_copy = input_data.copy()
-            prop_calc.calculate(input_halo, rmax, input_data, halo_result)
+            search_radius = rmax
+            while True:
+                try:
+                    prop_calc.calculate(
+                        input_halo, search_radius, input_data, halo_result
+                    )
+                    break
+                except SearchRadiusTooSmallError:
+                    search_radius *= 2.0
             # make sure the calculation does not change the input
             assert input_halo_copy == input_halo
             assert input_data_copy == input_data
