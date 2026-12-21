@@ -18,6 +18,17 @@ comm = MPI.COMM_WORLD
 comm_rank = comm.Get_rank()
 
 
+@pytest.mark.parametrize("nr_halos", [1, 2])
+def test_read_group_file(tmp_path, nr_halos):
+    """
+    Check we get a 1D array for any number of halos in the file
+    """
+    filename = tmp_path / "parents_0000.0000.list"
+    np.savetxt(filename, np.ones((nr_halos, 46)), fmt="%d")
+    data = read_group_file(filename)
+    assert data["Np"].shape == (nr_halos,)
+
+
 @pytest.mark.mpi
 def test_read_rockstar_groupnr():
     """

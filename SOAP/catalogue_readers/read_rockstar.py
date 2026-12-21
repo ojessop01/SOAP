@@ -66,7 +66,7 @@ def read_group_file(filename):
         ("Z", "f4"),
         ("PID", "i4"),
     ]
-    return np.genfromtxt(filename, usecols=usecols, dtype=dtype)
+    return np.genfromtxt(filename, usecols=usecols, dtype=dtype, ndmin=1)
 
 
 def read_rockstar_groupnr(basename):
