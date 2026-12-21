@@ -1068,12 +1068,15 @@ class SOParticleData:
         if not hasattr(self, "internal_Lcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return (
-            1.0
-            - 2.0
-            * self.internal_Lcountrot_star_luminosity_weighted
-            / self.StellarLuminosity
+        # Leave the ratio as zero for bands with no luminosity
+        mask = self.StellarLuminosity > 0
+        ratio = unyt.unyt_array(np.zeros(mask.shape), units="dimensionless")
+        ratio[mask] = 1.0 - (
+            2.0
+            * self.internal_Lcountrot_star_luminosity_weighted[mask]
+            / self.StellarLuminosity[mask]
         )
+        return ratio
 
     @lazy_property
     def DtoTstar_luminosity_weighted_mass_ratio(self) -> unyt.unyt_array:
@@ -1091,7 +1094,12 @@ class SOParticleData:
         if not hasattr(self, "internal_Mcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        ratio = (
+            1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        )
+        # Set the ratio to zero for bands with no luminosity
+        ratio[self.StellarLuminosity == 0] = 0
+        return ratio
 
     def stellar_inertia_tensor(self, **kwargs) -> unyt.unyt_array:
         """
