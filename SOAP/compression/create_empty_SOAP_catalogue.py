@@ -123,6 +123,9 @@ class H5copier:
             if name in ["Cells/Counts/Subhalos", "Cells/OffsetsInFile/Subhalos"]:
                 arr = 0 * self.ifile[name][:]
                 self.ofile.create_dataset(name, data=arr)
+            elif name.startswith(("Cells/", "SubgridScheme/")):
+                # The size of these datasets doesn't depend on the number of halos
+                self.ifile.copy(name, self.ofile, name=name)
             else:
                 # dataset: get the dtype and shape and create a new dataset with
                 # the same name, dtype and shape, but with the length of the array
