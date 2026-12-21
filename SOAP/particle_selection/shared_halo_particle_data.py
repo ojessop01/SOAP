@@ -301,6 +301,7 @@ class SharedHaloParticleData:
         # particle *should* be at r=0. We need to manually exclude it, in case round
         # off error places it at a very small non-zero radius.
         nskip = max(1, np.argmax(ordered_radius > 0.0 * ordered_radius.units))
+        self.central_mass = cumulative_mass[nskip - 1]
         self.ordered_radius = ordered_radius[nskip:]
         self.cumulative_mass = cumulative_mass[nskip:]
         self.nr_parts = len(self.ordered_radius)

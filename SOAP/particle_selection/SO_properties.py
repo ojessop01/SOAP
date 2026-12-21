@@ -376,14 +376,15 @@ class SOParticleData:
                 else:
                     i = np.argmax(outside_radius)
                     if i == 0:
-                        # we only have particles in the centre, so we cannot interpolate
-                        self.SO_mass = cumulative_mass[i]
+                        # we only have particles in the centre
+                        r1 = 0 * ordered_radius.units
+                        M1 = self.shared.central_mass
                     else:
                         r1 = ordered_radius[i - 1]
-                        r2 = ordered_radius[i]
                         M1 = cumulative_mass[i - 1]
-                        M2 = cumulative_mass[i]
-                        self.SO_mass = M1 + (self.SO_r - r1) / (r2 - r1) * (M2 - M1)
+                    r2 = ordered_radius[i]
+                    M2 = cumulative_mass[i]
+                    self.SO_mass = M1 + (self.SO_r - r1) / (r2 - r1) * (M2 - M1)
 
         # check if we were successful. We only compute SO properties if we
         # have both a radius and mass (the mass criterion covers the case where
