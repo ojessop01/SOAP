@@ -2658,8 +2658,9 @@ class SOParticleData:
 
         This uses the weighted masses of the neutrino particles and adds the
         total mass due to the average neutrino density inside the SO volume.
+        The latter is present even if there are no particles within the SO.
         """
-        if self.Nnu == 0:
+        if not self.has_neutrinos:
             return None
         return (
             self.get_dataset("PartType6/Masses")[self.nu_selection]
