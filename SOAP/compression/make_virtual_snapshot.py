@@ -32,6 +32,7 @@ def update_vds_paths(dset, modify_function):
 
     # Build the creation property list for the new dataset
     plist = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
+    plist.set_fill_value(np.array(dset.fillvalue, dtype=dset.dtype))
     for vs in dset.virtual_sources():
         bounds = vs.vspace.get_select_bounds()
         if bounds is not None:
