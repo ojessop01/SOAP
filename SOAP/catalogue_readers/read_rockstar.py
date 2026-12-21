@@ -203,7 +203,7 @@ def read_rockstar_catalogue(comm, basename, a_unit, registry, boxsize):
         x = data["X"]
         y = data["Y"]
         z = data["Z"]
-        local_halo["cofp"].append(np.concatenate([x, y, z], axis=1))
+        local_halo["cofp"].append(np.column_stack((x, y, z)))
 
         parent_id = data["PID"]
         local_halo["is_central"].append(parent_id == -1)
@@ -228,11 +228,12 @@ def read_rockstar_catalogue(comm, basename, a_unit, registry, boxsize):
     for name in local_halo:
         if local_halo[name]:
             local_halo[name] = np.concatenate(local_halo[name], axis=0)
-        # Handling cases where rank didn't process any files
+        # Handling cases where rank didn't process any files. The dtype must
+        # match the other ranks, since these arrays will be repartitioned
         elif name == "cofp":
-            local_halo[name] = np.array([]).reshape(-1, 3)
+            local_halo[name] = np.array([], dtype=np.float32).reshape(-1, 3)
         else:
-            local_halo[name] = np.array([])
+            local_halo[name] = np.array([], dtype=np.float32)
 
         if name == "cofp":
             # Rockstar units are Mpc/h (comoving)
