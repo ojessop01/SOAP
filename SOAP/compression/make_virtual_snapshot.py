@@ -238,7 +238,7 @@ def make_virtual_snapshot(
             # Copy over the named column values, handling the case where we have
             # dataset names that already exist in the original snapshot
             for dset in infile.get("SubgridScheme/NamedColumns", []):
-                outfile_named_cols = outfile["SubgridScheme/NamedColumns"]
+                outfile_named_cols = outfile.require_group("SubgridScheme/NamedColumns")
                 if dset in outfile_named_cols:
                     if discard_duplicate_datasets:
                         del outfile_named_cols[dset]
