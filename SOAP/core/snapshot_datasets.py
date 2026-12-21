@@ -82,6 +82,12 @@ class SnapshotDatasets:
                     for group, datasets in self.datasets_in_file.items():
                         if not dset in datasets:
                             continue
+                        # Extra-input files only contain the column names for their
+                        # own datasets, so don't use them for other particle types
+                        if (filename != filenames[0]) and (
+                            f"{group}/{dset}" not in file_handle
+                        ):
+                            continue
                         name = f"{group}/{dset}"
                         self.named_columns[name] = {}
                         # turn the list into a dictionary that maps a column name to
