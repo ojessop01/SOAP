@@ -145,8 +145,10 @@ def peano_decomposition(boxsize, local_halo, nr_chunks, comm, separate_chunks):
 
     # Decide how many halos to put in each chunk
     chunk_size = np.zeros(nr_chunks + large_halo_chunk_size.shape[0], dtype=int)
-    chunk_size[:nr_chunks] = total_nr_small_halos // nr_chunks
-    chunk_size[: total_nr_small_halos % nr_chunks] += 1
+    # There are no small halos if they have all been placed in custom chunks
+    if nr_chunks > 0:
+        chunk_size[:nr_chunks] = total_nr_small_halos // nr_chunks
+        chunk_size[: total_nr_small_halos % nr_chunks] += 1
     chunk_size[nr_chunks:] = large_halo_chunk_size
     assert np.sum(chunk_size) == total_nr_halos
 
