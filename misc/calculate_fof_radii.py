@@ -114,7 +114,7 @@ if args.single_fof_file:
 else:
     fof_filename = args.fof_basename + ".{file_nr}.hdf5"
     output_filename = args.output_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
 
 if comm_rank == 0:
     start_time = time.time()
