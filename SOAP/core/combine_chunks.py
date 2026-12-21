@@ -794,7 +794,9 @@ def combine_chunks(
             # Determine mass bins
             local_max_mass = np.max(mass) if mass.shape[0] else 0
             max_mass = comm_world.allreduce(local_max_mass, MPI.MAX)
-            max_mass = np.log10(max_mass) + halo_bin_size
+            # The mass is zero for halos which don't pass the filter for the SO, so
+            # there may not be any halos with a mass
+            max_mass = np.log10(max(max_mass, 10**min_mass)) + halo_bin_size
             bins = 10 ** np.arange(min_mass, max_mass, halo_bin_size)
 
             # Determine how many halos each rank should keep
