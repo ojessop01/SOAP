@@ -29,7 +29,7 @@ def build_rotation_matrix(z_target):
 
     # Pick a helper vector that is not nearly parallel to z_axis
     helper = np.array([1, 0, 0])
-    if np.allclose(z_axis, helper / np.linalg.norm(helper), rtol=0.1):
+    if abs(z_axis[0]) > 0.9:
         helper = np.array([0, 1, 0])
 
     # Construct orthonormal basis
