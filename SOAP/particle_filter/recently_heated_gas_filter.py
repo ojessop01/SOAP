@@ -124,7 +124,15 @@ class RecentlyHeatedGasFilter:
 
         lookback_time_now = cosmology.lookback_time(z_now)
         lookback_time_limit = lookback_time_now + delta_time.to_astropy()
-        z_limit = z_at_value(cosmology.lookback_time, lookback_time_limit)
+        z_max = 1000
+        if lookback_time_limit < cosmology.lookback_time(z_max):
+            z_limit = z_at_value(
+                cosmology.lookback_time, lookback_time_limit, zmax=z_max
+            )
+        else:
+            # The universe is younger than delta_time, so there is no redshift
+            # which corresponds to the limit. All feedback events are recent.
+            z_limit = np.inf
 
         # for some reason, the return type of z_at_value has changed between
         # astropy versions. We make sure it is not some astropy quantity
