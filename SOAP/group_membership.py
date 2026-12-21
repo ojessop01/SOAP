@@ -39,6 +39,24 @@ SNAPSHOT_HEADER_ATTRS = (
 )
 
 
+def get_particle_types(infile):
+    """
+    Return a list of the particle types which exist in a snapshot, given its
+    first file. Particle types can be missing from individual files if there
+    are only a few particles of that type (e.g. stars at high redshift), so we
+    also check the total number of particles in the snapshot.
+    """
+    header = infile["Header"].attrs
+    ptypes = []
+    for i in range(header["NumPartTypes"][0]):
+        has_particles = (header["NumPart_Total"][i] > 0) or (
+            header["NumPart_Total_HighWord"][i] > 0
+        )
+        if has_particles or (f"PartType{i}" in infile):
+            ptypes.append(f"PartType{i}")
+    return ptypes
+
+
 def membership_header_metadata(
     halo_basename, halo_format, snap_nr, swift_filename, fof_filename
 ):
@@ -333,13 +351,9 @@ def compute_membership(args):
 
         # Read snapshot attributes
         header = {}
-        ptypes = []
         with h5py.File(swift_filename.format(file_nr=0), "r") as infile:
             # Determine SWIFT particle types which exist in the snapshot
-            nr_types = infile["Header"].attrs["NumPartTypes"][0]
-            for i in range(nr_types):
-                if f"PartType{i}" in infile:
-                    ptypes.append(f"PartType{i}")
+            ptypes = get_particle_types(infile)
 
             for attr in SNAPSHOT_HEADER_ATTRS:
                 header[attr] = infile["Header"].attrs[attr]
@@ -367,10 +381,7 @@ def compute_membership(args):
         # Determine particle types which exist in the FOF file
         if comm_rank == 0:
             with h5py.File(fof_filename.format(file_nr=0), "r") as infile:
-                nr_types = infile["Header"].attrs["NumPartTypes"][0]
-                for i in range(nr_types):
-                    if f"PartType{i}" in infile:
-                        fof_ptypes.append(f"PartType{i}")
+                fof_ptypes = get_particle_types(infile)
         fof_ptypes = comm.bcast(fof_ptypes)
 
         # Open the FOF file
