@@ -522,6 +522,10 @@ def combine_chunks(
 
             # Save masks for each halo variation
             for halo_prop in halo_prop_list:
+                # There is no group if none of the properties were calculated, e.g.
+                # if only stellar properties are enabled for a DMO run
+                if halo_prop.group_name not in outfile:
+                    continue
                 for attr_name, attr_value in halo_prop.mask_metadata.items():
                     outfile[halo_prop.group_name].attrs[attr_name] = attr_value
 

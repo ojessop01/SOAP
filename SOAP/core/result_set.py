@@ -333,16 +333,17 @@ def get_metadata_from_chunk_file(filename, halo_prop_list, reg):
     metadata = []
     with h5py.File(filename, "r") as file:
         # Get the names of the datasets
+        # Note groups are missing if none of the properties were calculated
         datasets = []
         for halo_prop in halo_prop_list:
             if "ProjectedAperture" in halo_prop.group_name:
                 for proj_name in ["projx", "projy", "projz"]:
                     group_name = f"{halo_prop.group_name}/{proj_name}"
-                    for key in file[group_name]:
+                    for key in file.get(group_name, []):
                         name = f"{group_name}/{key}"
                         datasets.append(name)
             else:
-                for key in file[halo_prop.group_name]:
+                for key in file.get(halo_prop.group_name, []):
                     name = f"{halo_prop.group_name}/{key}"
                     datasets.append(name)
         for key in file["InputHalos"]:
