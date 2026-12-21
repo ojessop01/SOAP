@@ -330,7 +330,7 @@ def read_vr_catalogue(comm, basename, a_unit, registry, boxsize):
         length_conversion = (1.0 / a) * length_unit_to_kpc / 1000.0  # to comoving Mpc
     else:
         # File contains comoving 1/h units
-        length_conversion = h * length_unit_to_kpc / 1000.0  # to comoving Mpc
+        length_conversion = (1.0 / h) * length_unit_to_kpc / 1000.0  # to comoving Mpc
 
     # Convert units and wrap in unyt_arrays
     for name in local_halo:
