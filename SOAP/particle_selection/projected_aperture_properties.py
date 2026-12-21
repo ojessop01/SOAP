@@ -1938,7 +1938,8 @@ class ProjectedApertureProperties(HaloProperty):
                     val, dtype=dtype, units=unit, registry=registry
                 )
 
-                if skip_gt_enclose_radius:
+                # Don't copy any values if this halo doesn't pass the filter
+                if skip_gt_enclose_radius and do_calculation[self.halo_filter]:
                     if r_previous_kpc < 1:
                         prev_group_name = (
                             f"ProjectedAperture/{1000*r_previous_kpc:.0f}pc"
