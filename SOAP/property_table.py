@@ -1969,7 +1969,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Mass fraction of bound stars that formed in a different subhalo",
             lossy_compression_filter="FMantissa9",
-            dmo_property=True,
+            dmo_property=False,
             particle_properties=[
                 "PartType4/Masses",
                 "PartType4/BirthHaloCatalogueIndex",
@@ -2193,7 +2193,7 @@ class PropertyTable:
             unit="dimensionless",
             description="Number of neutrino particles.",
             lossy_compression_filter="None",
-            dmo_property=False,
+            dmo_property=True,
             particle_properties=[],
             output_physical=True,
             a_scale_exponent=None,
