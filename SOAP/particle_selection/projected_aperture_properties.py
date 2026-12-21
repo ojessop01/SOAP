@@ -1897,7 +1897,7 @@ class ProjectedApertureProperties(HaloProperty):
         # Determine if the previous aperture already enclosed
         # all the bound particles of the subhalo
         if self.aperture_physical_radius_kpc is not None:
-            i_radius = self.all_radii_kpc.index(1000 * self.physical_radius_mpc)
+            i_radius = self.all_radii_kpc.index(self.aperture_physical_radius_kpc)
         else:
             i_radius = 0
         if i_radius != 0 and ("BoundSubhalo/EncloseRadius" in halo_result):
