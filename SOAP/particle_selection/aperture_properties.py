@@ -211,6 +211,7 @@ class ApertureParticleData:
         cold_dense_gas_filter: ColdDenseGasFilter,
         boxsize: unyt.unyt_quantity,
         cosmology: dict,
+        search_radius: unyt.unyt_quantity,
     ):
         """
         Constructor.
@@ -234,6 +235,9 @@ class ApertureParticleData:
            Boxsize for correcting periodic boundary conditions
          - cosmology: dict
            Cosmological parameters required for SO calculation
+         - search_radius: unyt.unyt_quantity
+           Current search radius. Particles are guaranteed to be included up to
+           this radius.
         """
         self.shared = shared
         self.input_halo = shared.input_halo
@@ -248,6 +252,9 @@ class ApertureParticleData:
         self.cold_dense_gas_filter = cold_dense_gas_filter
         self.boxsize = boxsize
         self.cosmology = cosmology
+        # For exclusive apertures we have all the bound particles, and so the
+        # search radius doesn't matter
+        self.search_radius = search_radius if self.inclusive else None
         self.compute_basics()
 
     def get_dataset(self, name: str) -> unyt.unyt_array:
@@ -3537,7 +3544,11 @@ class ApertureParticleData:
         )
 
         return get_inertia_tensor_mass_weighted(
-            mass, position, self.aperture_radius, **kwargs
+            mass,
+            position,
+            self.aperture_radius,
+            search_radius=self.search_radius,
+            **kwargs,
         )
 
     def stellar_inertia_tensor_luminosity_weighted(self, **kwargs) -> unyt.unyt_array:
@@ -3554,7 +3565,11 @@ class ApertureParticleData:
         luminosity = self.get_dataset("PartType4/Luminosities")[self.star_mask_all]
 
         return get_inertia_tensor_luminosity_weighted(
-            luminosity, position, self.aperture_radius, **kwargs
+            luminosity,
+            position,
+            self.aperture_radius,
+            search_radius=self.search_radius,
+            **kwargs,
         )
 
     @lazy_property
@@ -4273,6 +4288,7 @@ class ApertureProperties(HaloProperty):
                 self.cold_dense_gas_filter,
                 self.boxsize,
                 self.cosmology,
+                search_radius,
             )
 
             for name, prop in self.property_list.items():

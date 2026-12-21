@@ -107,7 +107,7 @@ def get_weighted_inertia_tensor(
 
         # Check if we have exceeded the search radius. For subhalo_properties we
         # have all the bound particles, and so the search radius doesn't matter
-        if (search_radius is not None) and (np.max(R) > search_radius):
+        if (search_radius is not None) and (np.max(axis) > search_radius):
             raise SearchRadiusTooSmallError("Inertia tensor required more particles")
 
         # Calculate inertia tensor
