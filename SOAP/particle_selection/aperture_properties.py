@@ -1442,7 +1442,7 @@ class ApertureParticleData:
 
         # This can happen if we have particles on top of each other
         # or with the same velocity
-        if np.sum(self.Lstar) == 0:
+        if np.all(self.Lstar == 0):
             return None
 
         # Get velocities in cylindrical coordinates
@@ -1458,7 +1458,7 @@ class ApertureParticleData:
         """
         Mass-weighted average azimuthal velocity of stars.
         """
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if (self.Nstar < 2) or np.all(self.Lstar == 0):
             return None
         return get_rotation_velocity_mass_weighted(
             self.mass_star, self.star_cylindrical_velocities[:, 1]
@@ -1466,7 +1466,7 @@ class ApertureParticleData:
 
     @lazy_property
     def StellarCylindricalVelocityDispersionVector(self) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if (self.Nstar < 2) or np.all(self.Lstar == 0):
             return None
         return get_cylindrical_velocity_dispersion_vector_mass_weighted(
             self.mass_star, self.star_cylindrical_velocities
