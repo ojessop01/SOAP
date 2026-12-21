@@ -13,6 +13,18 @@ from SOAP.core import swift_units
 DEFAULT_NULL_FOF_ID = 2147483647
 
 
+def get_null_fof_id(params):
+    """
+    Return the FOFGroupIDs value used for particles not in a FOF group
+
+    params - dict-like object with the parameters stored in the snapshot
+    """
+    value = params.get("FOF:group_id_default", DEFAULT_NULL_FOF_ID)
+    if isinstance(value, (bytes, np.bytes_)):
+        value = value.decode()
+    return int(value)
+
+
 def read_null_fof_id(filename):
     """
     Return the FOFGroupIDs value used for particles not in a FOF group,
@@ -22,10 +34,7 @@ def read_null_fof_id(filename):
     """
     with h5py.File(filename, "r") as infile:
         params = infile["Parameters"].attrs if "Parameters" in infile else {}
-        value = params.get("FOF:group_id_default", DEFAULT_NULL_FOF_ID)
-    if isinstance(value, (bytes, np.bytes_)):
-        value = value.decode()
-    return int(value)
+        return get_null_fof_id(params)
 
 
 def read_swift_fof_groupnr(snap_filename):

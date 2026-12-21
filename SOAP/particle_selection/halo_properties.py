@@ -3,6 +3,8 @@
 import numpy as np
 import unyt
 
+from SOAP.catalogue_readers.read_swift_fof import get_null_fof_id
+
 
 class SearchRadiusTooSmallError(Exception):
     pass
@@ -32,6 +34,9 @@ class HaloProperty:
             "PartType5": cellgrid.baryon_softening,
             "PartType6": cellgrid.nu_softening,
         }  # Softening length of each particle type
+        self.null_fof_id = get_null_fof_id(
+            cellgrid.parameters
+        )  # FOF ID of particles which are not in a FOF group
 
         # No density criterion by default
         self.mean_density_multiple = None
@@ -100,6 +105,7 @@ class HaloProperty:
                 inclusive,
                 self.snapshot_datasets,
                 self.softening_of_parttype,
+                self.null_fof_id,
             )
 
         if cache is None:
