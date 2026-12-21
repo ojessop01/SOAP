@@ -700,8 +700,10 @@ for ptype in ptypes:
             arr = snap_file.read(f"PartType{ptype}/{prop}")
             arr = psort.fetch_elements(arr, order, comm=comm)
 
-        # Convert to SWIFT internal units
-        arr *= prop_info["conversion_factor"]
+        # Convert to SWIFT internal units. The particle IDs don't have units, and
+        # multiplying them would convert them to floats
+        if prop != "ParticleIDs":
+            arr *= prop_info["conversion_factor"]
 
         # Create the units metadata for the SWIFT snapshot
         exponents = prop_info["exponents"]
