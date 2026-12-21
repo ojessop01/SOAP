@@ -14,12 +14,12 @@ comm_rank = comm.Get_rank()
 comm_size = comm.Get_size()
 
 
-def read_vr_datasets(vr_basename, file_type, datasets, return_file_nr=None):
+def read_vr_datasets(vr_basename, suffix, file_type, datasets, return_file_nr=None):
     """
     Parallel read of datasets from VR split over any number of files
     """
     # Make a format string for the filename
-    filename_format = vr_basename + "." + file_type + ".%(file_nr)d"
+    filename_format = vr_basename + "." + file_type + suffix
 
     # Open the file
     vr_file = phdf5.MultiFile(filename_format, file_nr_dataset="Num_of_files")
@@ -69,8 +69,21 @@ def read_vr_lengths_and_offsets(vr_basename):
     All output arrays are distributed over ranks in MPI_COMM_WORLD.
     """
 
+    # Check for single file VR output
+    if comm_rank == 0:
+        if os.path.exists(f"{vr_basename}.catalog_particles"):
+            suffix = ""
+        else:
+            suffix = ".%(file_nr)d"
+    else:
+        suffix = None
+    suffix = comm.bcast(suffix)
+
+    def vr_filename(file_type, file_nr):
+        return f"{vr_basename}.{file_type}" + (suffix % {"file_nr": file_nr})
+
     # Find number of VR output files
-    fname = vr_basename + ".catalog_particles.0"
+    fname = vr_filename("catalog_particles", 0)
     if comm_rank == 0:
         infile = h5py.File(fname, "r")
         nr_files = infile["Num_of_files"][0]
@@ -89,10 +102,10 @@ def read_vr_lengths_and_offsets(vr_basename):
     for file_nr in range(
         first_file[comm_rank], first_file[comm_rank] + files_on_rank[comm_rank]
     ):
-        fname = vr_basename + (".catalog_particles.%d" % file_nr)
+        fname = vr_filename("catalog_particles", file_nr)
         with h5py.File(fname, "r") as infile:
             nr_ids_bound.append(infile["Particle_IDs"].shape[0])
-        fname = vr_basename + (".catalog_particles.unbound.%d" % file_nr)
+        fname = vr_filename("catalog_particles.unbound", file_nr)
         with h5py.File(fname, "r") as infile:
             nr_ids_unbound.append(infile["Particle_IDs"].shape[0])
 
@@ -111,7 +124,7 @@ def read_vr_lengths_and_offsets(vr_basename):
     # Read in the VR particle offsets
     names = ("Offset", "Offset_unbound")
     data, file_nr = read_vr_datasets(
-        vr_basename, "catalog_groups", names, return_file_nr=names
+        vr_basename, suffix, "catalog_groups", names, return_file_nr=names
     )
 
     # Make all offsets relative to the start of file zero
@@ -130,9 +143,11 @@ def read_vr_lengths_and_offsets(vr_basename):
         )
 
     # Read in the particle IDs
-    data = read_vr_datasets(vr_basename, "catalog_particles", ("Particle_IDs",))
+    data = read_vr_datasets(vr_basename, suffix, "catalog_particles", ("Particle_IDs",))
     ids_bound = data["Particle_IDs"]
-    data = read_vr_datasets(vr_basename, "catalog_particles.unbound", ("Particle_IDs",))
+    data = read_vr_datasets(
+        vr_basename, suffix, "catalog_particles.unbound", ("Particle_IDs",)
+    )
     ids_unbound = data["Particle_IDs"]
     nr_bound_ids = comm.reduce(len(ids_bound))
     nr_unbound_ids = comm.reduce(len(ids_unbound))
