@@ -100,9 +100,9 @@ parser.add_argument(
     "--reset-ids",
     action="store_true",
     help=(
-        "Whether to set the group ids in the FOF catalgoues to 1...N ",
-        "(This is required for some runs as there was a bug where the incorrect",
-        "IDs were output)",
+        "Whether to set the group ids in the FOF catalgoues to 1...N "
+        "(This is required for some runs as there was a bug where the incorrect "
+        "IDs were output)"
     ),
 )
 
