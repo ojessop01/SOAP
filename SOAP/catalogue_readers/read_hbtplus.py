@@ -143,9 +143,18 @@ def read_hbtplus_groupnr(
         # Get HBTplus unit information
         if comm_rank == 0:
             filename = basename if sorted_file else hbt_filename(basename, 0)
+            VelInKmS = None
             with h5py.File(filename, "r") as infile:
                 if "Units" in infile:
                     VelInKmS = float(infile["Units/VelInKmS"][0])
+            # Otherwise, will have to read the Parameters.log file
+            if VelInKmS is None:
+                dirname = os.path.dirname(os.path.dirname(filename))
+                with open(dirname + "/Parameters.log", "r") as infile:
+                    for line in infile:
+                        fields = line.split()
+                        if len(fields) == 2 and fields[0] == "VelInKmS":
+                            VelInKmS = float(fields[1])
         else:
             VelInKmS = None
         VelInKmS = comm.bcast(VelInKmS)
