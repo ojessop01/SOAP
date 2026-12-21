@@ -571,7 +571,9 @@ def compute_halo_properties(args=None):
     # Ensure output dir exists
     if comm_world_rank == 0:
         try:
-            os.makedirs(os.path.dirname(args.output_file), exist_ok=True)
+            output_file = sub_snapnum(args.output_file, args.snapshot_nr)
+            output_dir = os.path.dirname(os.path.abspath(output_file))
+            os.makedirs(output_dir, exist_ok=True)
         except OSError as e:
             print(f"Error creating output directory: {e}", flush=True)
             comm_world.Abort(1)
