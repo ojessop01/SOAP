@@ -505,9 +505,10 @@ class SingleProjectionProjectedApertureParticleData:
         """
         if self.Nbh == 0:
             return None
-        return self.part_props.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
+        pos = self.part_props.get_dataset("PartType5/Coordinates")[self.bh_mask_all][
             self.bh_mask_ap
         ][self.iBHmax]
+        return pos % self.part_props.boxsize
 
     @lazy_property
     def BHmaxvel(self) -> unyt.unyt_array:
