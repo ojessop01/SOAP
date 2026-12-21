@@ -1392,12 +1392,15 @@ class ApertureParticleData:
         if not hasattr(self, "internal_Lcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return (
-            1.0
-            - 2.0
-            * self.internal_Lcountrot_star_luminosity_weighted
-            / self.StellarLuminosity
+        # Leave the ratio as zero for bands with no luminosity
+        mask = self.StellarLuminosity > 0
+        ratio = unyt.unyt_array(np.zeros(mask.shape), units="dimensionless")
+        ratio[mask] = 1.0 - (
+            2.0
+            * self.internal_Lcountrot_star_luminosity_weighted[mask]
+            / self.StellarLuminosity[mask]
         )
+        return ratio
 
     @lazy_property
     def DtoTstar_luminosity_weighted_mass_ratio(self) -> unyt.unyt_array:
@@ -1415,7 +1418,12 @@ class ApertureParticleData:
         if not hasattr(self, "internal_Mcountrot_star_luminosity_weighted"):
             self.compute_Lstar_luminosity_weighted_props()
 
-        return 1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        ratio = (
+            1.0 - 2.0 * self.internal_Mcountrot_star_luminosity_weighted / self.Mstar
+        )
+        # Set the ratio to zero for bands with no luminosity
+        ratio[self.StellarLuminosity == 0] = 0
+        return ratio
 
     @lazy_property
     def veldisp_matrix_star(self) -> unyt.unyt_array:
@@ -1523,6 +1531,9 @@ class ApertureParticleData:
         for i_band, particle_luminosities_i_band in enumerate(
             self.stellar_luminosities.T
         ):
+            # Leave the velocities as zero if there is no luminosity in this band
+            if particle_luminosities_i_band.sum() == 0:
+                continue
             cylindrical_velocities[i_band] = calculate_cylindrical_velocities(
                 self.pos_star,
                 self.vel_star,
@@ -1534,7 +1545,7 @@ class ApertureParticleData:
 
     @lazy_property
     def StellarRotationalVelocityLuminosityWeighted(self) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities_luminosity_weighted is None:
             return None
         return get_rotation_velocity_luminosity_weighted(
             self.stellar_luminosities,
@@ -1545,7 +1556,7 @@ class ApertureParticleData:
     def StellarCylindricalVelocityDispersionVectorLuminosityWeighted(
         self,
     ) -> unyt.unyt_array:
-        if (self.Nstar < 2) or (np.sum(self.Lstar) == 0):
+        if self.star_cylindrical_velocities_luminosity_weighted is None:
             return None
         return get_cylindrical_velocity_dispersion_vector_luminosity_weighted(
             self.stellar_luminosities,

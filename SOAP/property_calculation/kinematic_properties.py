@@ -78,6 +78,9 @@ def get_rotation_velocity_luminosity_weighted(
         particle_luminosities_i_band,
         particle_azimuthal_velocities_i_band,
     ) in enumerate(zip(particle_luminosities.T, particle_azimuthal_velocities)):
+        # Leave the value as zero if there is no luminosity in this band
+        if particle_luminosities_i_band.sum() == 0:
+            continue
         luminosity_weights = (
             particle_luminosities_i_band / particle_luminosities_i_band.sum()
         )
@@ -207,6 +210,9 @@ def get_cylindrical_velocity_dispersion_vector_luminosity_weighted(
         particle_luminosities_i_band,
         particle_cylindrical_velocities_i_band,
     ) in enumerate(zip(particle_luminosities.T, particle_cylindrical_velocities)):
+        # Leave the value as zero if there is no luminosity in this band
+        if particle_luminosities_i_band.sum() == 0:
+            continue
         luminosity_weights = (
             particle_luminosities_i_band / particle_luminosities_i_band.sum()
         )
@@ -515,6 +521,10 @@ def get_angular_momentum_and_kappa_corot_luminosity_weighted(
         )
 
     for i_band, particle_luminosities_i_band in enumerate(particle_luminosities.T):
+        # Leave the values as zero if there is no luminosity in this band
+        if particle_luminosities_i_band.sum() == 0:
+            continue
+
         output = get_angular_momentum_and_kappa_corot_weighted(
             particle_masses=particle_masses,
             particle_positions=particle_positions,
