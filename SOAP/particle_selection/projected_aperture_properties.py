@@ -1650,7 +1650,7 @@ class ProjectedApertureProperties(HaloProperty):
         "Mstar_init": False,
         "Mbh_dynamical": False,
         "Mbh_subgrid": False,
-        "DustMass": True,
+        "DustMass": False,
         "Ngas": False,
         "Ndm": False,
         "Nstar": False,
