@@ -2434,7 +2434,8 @@ class SOParticleData:
         """
         if self.Nbh == 0:
             return None
-        return self.get_dataset("PartType5/Coordinates")[self.bh_selection][self.iBHmax]
+        pos = self.get_dataset("PartType5/Coordinates")[self.bh_selection][self.iBHmax]
+        return pos % self.boxsize
 
     @lazy_property
     def BHmaxvel(self) -> unyt.unyt_array:
