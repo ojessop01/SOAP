@@ -31,6 +31,9 @@ def extract_filters(filename):
     filters = {}
     # Loop through particle types
     for i in [0, 1, 4, 5]:
+        # Skip particle types which are not in this file (e.g. for DMO snapshots)
+        if f"PartType{i}" not in file:
+            continue
         group = file[f"PartType{i}"]
         # Loop through properties
         for prop in group.keys():
