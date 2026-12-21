@@ -15,11 +15,43 @@ guarantee that column indices match the correct column name.
 
 import unyt
 import h5py
+import numpy as np
 
 from typing import Dict
 from numpy.typing import NDArray
 
 from SOAP import property_table
+
+
+def read_dataset_names(snap_filename):
+    """
+    Return a dictionary containing the names of the datasets which are present
+    in the snapshot for each particle type.
+
+    Particle types can be missing from individual files if there are only a few
+    particles of that type (e.g. stars at high redshift), so keep opening files
+    until we have found all the particle types in the snapshot.
+
+    Parameters:
+     - snap_filename: str
+       Format string for the snapshot filenames
+    """
+    dataset_names = {}
+    file_nr = 0
+    nr_files = 1
+    while file_nr < nr_files:
+        with h5py.File(snap_filename.format(file_nr=file_nr), "r") as file_handle:
+            for group in file_handle:
+                if group.startswith("PartType"):
+                    dataset_names[group] = set(file_handle[group])
+            header = file_handle["Header"].attrs
+            nr_files = header["NumFilesPerSnapshot"][0]
+            nr_part = header["NumPart_Total"].astype(np.int64)
+            nr_part += header["NumPart_Total_HighWord"].astype(np.int64) << 32
+        if all(f"PartType{i}" in dataset_names for i in np.flatnonzero(nr_part)):
+            break
+        file_nr += 1
+    return dataset_names
 
 
 class SnapshotDatasets:
@@ -53,7 +85,7 @@ class SnapshotDatasets:
         """
 
         # Loop through all the files provided and record the datasets present
-        self.datasets_in_file = {}
+        self.datasets_in_file = read_dataset_names(filenames[0])
         self.named_columns = {}
         for filename in filenames:
             with h5py.File(filename.format(file_nr=0), "r") as file_handle:

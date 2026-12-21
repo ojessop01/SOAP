@@ -468,6 +468,10 @@ class SWIFTCellGrid:
                     # Skip if this particle type is not present in the snapshot
                     if len(self.snap_metadata[parttype]) == 0:
                         continue
+                    # The particle type can be missing from individual files
+                    if parttype not in snap_file:
+                        npart_snapshot[parttype] = 0
+                        continue
                     # Pick the first dataset, assume all others are the same size
                     dset = list(self.snap_metadata[parttype].keys())[0]
                     npart_snapshot[parttype] = snap_file[f"{parttype}/{dset}"].shape[0]
@@ -484,7 +488,9 @@ class SWIFTCellGrid:
                             continue
                         # Check the first dataset has the correct size
                         dset = list(extra_metadata[parttype].keys())[0]
-                        npart_extra = extra_file[f"{parttype}/{dset}"].shape[0]
+                        npart_extra = 0
+                        if parttype in extra_file:
+                            npart_extra = extra_file[f"{parttype}/{dset}"].shape[0]
                         if npart_snapshot[parttype] != npart_extra:
                             print(
                                 f"Incorrect number of {parttype} in {extra_filename}",
