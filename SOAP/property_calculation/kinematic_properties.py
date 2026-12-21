@@ -415,6 +415,15 @@ def get_angular_momentum_and_kappa_corot_weighted(
         if do_counterrot_weight:
             W_counterrot += particle_weights[Li < 0.0 * Li.units].sum()
 
+    # If there is no net rotation (e.g. there is only one particle) then we can't
+    # define co- and counterrotating particles. We split the total equally between
+    # the two, so that disc to total ratios will be zero.
+    else:
+        if do_counterrot_mass:
+            M_counterrot += 0.5 * particle_masses.sum()
+        if do_counterrot_weight:
+            W_counterrot += 0.5 * particle_weights.sum()
+
     if do_counterrot_mass & do_counterrot_weight:
         return Ltot, kappa_corot, M_counterrot, W_counterrot
     elif do_counterrot_weight:
