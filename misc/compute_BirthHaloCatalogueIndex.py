@@ -65,6 +65,11 @@ def load_particle_data(snap_basename, membership_basename, load_gas, comm):
     if load_gas:
         particle_data["PartType0/GroupNr_bound"] = file.read("PartType0/GroupNr_bound")
 
+    # Read returns None if there are no stars in the snapshot
+    for name in ["PartType4/ParticleIDs", "PartType4/GroupNr_bound"]:
+        if particle_data[name] is None:
+            particle_data[name] = np.zeros(0, dtype=np.int64)
+
     # Check the two files are partitioned the same way
     assert (
         particle_data["PartType4/GroupNr_bound"].shape
