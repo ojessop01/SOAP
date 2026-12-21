@@ -54,6 +54,7 @@ class SharedHaloParticleData:
         inclusive: bool,
         snapshot_datasets: SnapshotDatasets,
         softening_of_parttype: unyt.unyt_array,
+        null_fof_id: int,
     ):
         """
         Constructor.
@@ -75,6 +76,8 @@ class SharedHaloParticleData:
            appropriate aliases and column names.
          - softening_of_parttype: unyt.unyt_array
            Softening length of each particle types
+         - null_fof_id: int
+           FOF group ID of particles which are not in a FOF group
         """
         self.input_halo = input_halo
         self.data = data
@@ -86,6 +89,7 @@ class SharedHaloParticleData:
         self.inclusive = inclusive
         self.snapshot_datasets = snapshot_datasets
         self.softening_of_parttype = softening_of_parttype
+        self.null_fof_id = null_fof_id
         self.centre = input_halo["cofp"]
         self.index = input_halo["index"]
         self.in_halo_masks = {}
@@ -232,7 +236,8 @@ class SharedHaloParticleData:
             bound_elsewhere = (groupnr >= 0) & (groupnr != self.index)
             del groupnr
             fofid = self.get_dataset(f"{ptype}/FOFGroupIDs")[in_halo]
-            same_fof = fofid == fofid_central
+            # Particles which aren't in a FOF group all have the same ID
+            same_fof = (fofid == fofid_central) & (fofid != self.null_fof_id)
             del fofid
             satellite.append(bound_elsewhere & same_fof)
             external.append(bound_elsewhere & ~same_fof)
