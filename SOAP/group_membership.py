@@ -252,7 +252,8 @@ def compute_membership(args):
     # Ensure output dir exists
     if comm_rank == 0:
         try:
-            os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+            output_dir = os.path.dirname(os.path.abspath(output_filename))
+            os.makedirs(output_dir, exist_ok=True)
         except OSError as e:
             print(f"Error creating output directory: {e}", flush=True)
             comm.Abort(1)
