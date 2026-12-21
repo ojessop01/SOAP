@@ -52,10 +52,17 @@ def read_swift_fof_groupnr(snap_filename):
         null_fof_id = read_null_fof_id(filename)
         ptypes = []
         with h5py.File(filename, "r") as infile:
-            nr_types = infile["Header"].attrs["NumPartTypes"][0]
-            for i in range(nr_types):
+            header = infile["Header"].attrs
+            for i in range(header["NumPartTypes"][0]):
                 name = f"PartType{i}"
-                if (name in infile) and ("FOFGroupIDs" in infile[name]):
+                if name in infile:
+                    if "FOFGroupIDs" in infile[name]:
+                        ptypes.append(name)
+                # Particle types can be missing from individual files if there are
+                # only a few particles of that type (e.g. stars at high redshift)
+                elif (header["NumPart_Total"][i] > 0) or (
+                    header["NumPart_Total_HighWord"][i] > 0
+                ):
                     ptypes.append(name)
         if len(ptypes) == 0:
             print(f"No FOFGroupIDs datasets found in {filename}", flush=True)
@@ -74,6 +81,9 @@ def read_swift_fof_groupnr(snap_filename):
     local_grnr = []
     for ptype in ptypes:
         data = snap_file.read(("ParticleIDs", "FOFGroupIDs"), group=ptype)
+        # Read returns None if none of the files have this dataset
+        if data["FOFGroupIDs"] is None:
+            continue
         keep = data["FOFGroupIDs"] != null_fof_id
         local_ids.append(data["ParticleIDs"][keep])
         local_grnr.append(data["FOFGroupIDs"][keep].astype(np.int64))
