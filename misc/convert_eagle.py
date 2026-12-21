@@ -7,7 +7,7 @@ This script converts EAGLE GADGET snapshots into SWIFT snapshots.
 Usage:
 
   mpirun -- python convert_eagle.py \
-          --snapshot-basename=SNAPSHOT \
+          --snap-basename=SNAPSHOT \
           --particledata-basename=PARTICLE_DATA \
           --subfind-basename=SUBFIND \
           --output-basename=OUTPUT \

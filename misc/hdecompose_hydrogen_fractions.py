@@ -1,14 +1,14 @@
 #!/bin/env python
 
 """
-approximate_hydrogen_fractions.py
+hdecompose_hydrogen_fractions.py
 
 This script calculates HI and H2 species fractions using the
 Hdecompose package (https://github.com/kyleaoman/Hdecompose).
 Usage:
 
-  mpirun -- python approximate_hydrogen_fractions.py \
-          --snapshot-basename=SNAPSHOT \
+  mpirun -- python hdecompose_hydrogen_fractions.py \
+          --snap-basename=SNAPSHOT \
           --output-basename=OUTPUT
 
 where SNAPSHOT is the basename of the input Swift snapshots and
