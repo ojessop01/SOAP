@@ -106,7 +106,9 @@ def save_evolution(redshift_evolution, property_evolution, output_file):
     with h5py.File(output_file, "w", driver="mpio", comm=comm) as outfile:
 
         for property in property_evolution.keys():
-            data_to_save = np.concatenate(property_evolution[property]).T
+            # The first two dimensions of the output are the subhalo and the snapshot
+            data_to_save = np.concatenate(property_evolution[property])
+            data_to_save = np.swapaxes(data_to_save, 0, 1)
 
             names = property.split("/")
             group_name = "/".join(names[:-1])
