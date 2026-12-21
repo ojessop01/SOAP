@@ -3265,7 +3265,6 @@ class PropertyTable:
             dmo_property=False,
             particle_properties=[
                 "PartType0/XrayPhotonLuminosities",
-                "PartType0/Temperatures",
                 "PartType0/Coordinates",
             ],
             output_physical=True,
@@ -3281,7 +3280,6 @@ class PropertyTable:
             dmo_property=False,
             particle_properties=[
                 "PartType0/XrayPhotonLuminositiesRestframe",
-                "PartType0/ElementMassFractions",
                 "PartType0/Coordinates",
             ],
             output_physical=True,
@@ -3365,7 +3363,6 @@ class PropertyTable:
             particle_properties=[
                 "PartType0/Temperatures",
                 "PartType0/Densities",
-                "PartType0/LastAGNFeedbackScaleFactors",
                 "PartType0/Masses",
                 "PartType0/Coordinates",
             ],
