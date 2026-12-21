@@ -484,7 +484,9 @@ if __name__ == "__main__":
 
     mpi_print("Writing output", comm_rank)
     if comm_rank == 0:
-        os.makedirs(os.path.dirname(args.output_filename), exist_ok=True)
+        os.makedirs(
+            os.path.dirname(os.path.abspath(args.output_filename)), exist_ok=True
+        )
         with h5py.File(args.output_filename, "w") as file:
             header = file.create_group("Header")
             for k, v in [

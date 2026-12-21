@@ -62,7 +62,7 @@ parser.add_argument(
 args = parser.parse_args()
 snap_filename = args.snap_basename + ".{file_nr}.hdf5"
 output_filename = args.output_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
 
 # List of gas properties we require from the input snapshots
 property_list = [

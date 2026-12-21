@@ -133,8 +133,8 @@ particledata_filename = args.particledata_basename + ".{file_nr}.hdf5"
 subfind_filename = args.subfind_basename + ".{file_nr}.hdf5"
 output_filename = args.output_basename + ".{file_nr}.hdf5"
 membership_filename = args.membership_basename + ".{file_nr}.hdf5"
-os.makedirs(os.path.dirname(output_filename), exist_ok=True)
-os.makedirs(os.path.dirname(membership_filename), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(output_filename)), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(membership_filename)), exist_ok=True)
 
 if comm_rank == 0:
     print("Extracting basic information from EAGLE snapshot header")

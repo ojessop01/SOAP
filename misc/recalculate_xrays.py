@@ -216,7 +216,9 @@ if __name__ == "__main__":
     # Ensure output dir exists
     if comm_rank == 0:
         try:
-            os.makedirs(os.path.dirname(output_filename), exist_ok=True)
+            os.makedirs(
+                os.path.dirname(os.path.abspath(output_filename)), exist_ok=True
+            )
         except OSError as e:
             print(f"Error creating output directory: {e}", flush=True)
             comm.Abort(1)
