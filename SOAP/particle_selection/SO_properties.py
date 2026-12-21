@@ -353,6 +353,11 @@ class SOParticleData:
         density = self.shared.density
         nr_parts = self.shared.nr_parts
 
+        # Default values, in case we can't determine a radius or mass
+        self.SO_r = 0 * ordered_radius.units
+        self.SO_mass = 0 * cumulative_mass.units
+        self.SO_volume = 0 * ordered_radius.units**3
+
         # Check if we ever reach the density threshold
         if reference_density > 0:
             if nr_parts > 0:
@@ -362,8 +367,6 @@ class SOParticleData:
                     )
                 except SearchRadiusTooSmallError:
                     raise SearchRadiusTooSmallError("SO radius multiple was too small!")
-            else:
-                self.SO_volume = 0 * ordered_radius.units**3
         elif physical_radius > 0:
             self.SO_r = physical_radius
             self.SO_volume = 4.0 * np.pi / 3.0 * self.SO_r**3
