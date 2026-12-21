@@ -215,7 +215,8 @@ def test_SO_properties_random_halo():
                 ] = (0.1 * rmax, "Dummy value to force correct behaviour")
             input_halo_copy = input_halo.copy()
             input_data_copy = input_data.copy()
-            prop_calc.calculate(input_halo, rmax, input_data, halo_result)
+            # All the particles are passed, so we can use a large search radius
+            prop_calc.calculate(input_halo, 1000 * unyt.kpc, input_data, halo_result)
             # make sure the calculation does not change the input
             assert input_halo_copy == input_halo
             assert input_data_copy == input_data
@@ -338,7 +339,8 @@ def test_SO_properties_random_halo():
                     input_data["PartType0"][dset] = data["PartType0"][dset]
             input_halo_copy = input_halo.copy()
             input_data_copy = input_data.copy()
-            prop_calc.calculate(input_halo, rmax, input_data, halo_result)
+            # All the particles are passed, so we can use a large search radius
+            prop_calc.calculate(input_halo, 1000 * unyt.kpc, input_data, halo_result)
             # make sure the calculation does not change the input
             assert input_halo_copy == input_halo
             assert input_data_copy == input_data
