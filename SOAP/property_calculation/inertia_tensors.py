@@ -80,6 +80,13 @@ def get_weighted_inertia_tensor(
     eig_vec = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
 
     for i_iter in range(max_iterations):
+        # Handle cases where there is only one particle after iterating, or
+        # where none of the particles have any weight. We can't calculate a
+        # shape since some of the axes have zero length.
+        if np.min(eig_val) == 0:
+            tensor.fill(0)
+            break
+
         # Calculate shape
         old_q = q
         q = np.sqrt(eig_val[1] / eig_val[2])
@@ -102,7 +109,12 @@ def get_weighted_inertia_tensor(
         # time we calculate how many particles are within the sphere.
         if (i_iter == 0) and (np.sum(r <= 1) < min_particles):
             return None
-        weight = particle_weights / np.sum(particle_weights[r <= 1])
+        total_weight = np.sum(particle_weights[r <= 1])
+        # Avoid dividing by zero (e.g. if there is no luminosity in this band).
+        # The weights will all be zero, and therefore so will the tensor.
+        if total_weight == 0:
+            total_weight = 1 * total_weight.units
+        weight = particle_weights / total_weight
         weight[r > 1] = 0
 
         # Check if we have exceeded the search radius. For subhalo_properties we
@@ -123,11 +135,6 @@ def get_weighted_inertia_tensor(
 
         # Handle overflows into negative values of very small eigenvalues
         eig_val = np.abs(eig_val)
-
-        # Handle cases where there is only one particle after iterating.
-        if q == 0:
-            tensor.fill(0)
-            break
 
     return np.concatenate([np.diag(tensor), tensor[np.triu_indices(3, 1)]])
 
@@ -303,6 +310,13 @@ def get_weighted_projected_inertia_tensor(
     eig_vec = np.array([[1, 0], [0, 1]])
 
     for i_iter in range(max_iterations):
+        # Handle cases where there is only one particle after iterating, or
+        # where none of the particles have any weight. We can't calculate a
+        # shape since some of the axes have zero length.
+        if np.min(eig_val) == 0:
+            tensor.fill(0)
+            break
+
         # Calculate shape
         old_q = q
         q = np.sqrt(eig_val[0] / eig_val[1])
@@ -321,7 +335,12 @@ def get_weighted_projected_inertia_tensor(
         # time we calculate how many particles are within the circle.
         if (i_iter == 0) and (np.sum(r <= 1) < min_particles):
             return None
-        weight = particle_weights / np.sum(particle_weights[r <= 1])
+        total_weight = np.sum(particle_weights[r <= 1])
+        # Avoid dividing by zero (e.g. if there is no luminosity in this band).
+        # The weights will all be zero, and therefore so will the tensor.
+        if total_weight == 0:
+            total_weight = 1 * total_weight.units
+        weight = particle_weights / total_weight
         weight[r > 1] = 0
 
         # Calculate inertia tensor
@@ -337,11 +356,6 @@ def get_weighted_projected_inertia_tensor(
 
         # Handle overflows into negative values of very small eigenvalues
         eig_val = np.abs(eig_val)
-
-        # Handle cases where there is only one particle after iterating.
-        if q == 0:
-            tensor.fill(0)
-            break
 
     return np.concatenate([np.diag(tensor), [tensor[(0, 1)]]])
 
