@@ -3630,6 +3630,10 @@ class SOProperties(HaloProperty):
             physical_radius = unyt.unyt_quantity(
                 self.physical_radius_mpc, units=unyt.Mpc, registry=registry
             )
+            if search_radius < physical_radius:
+                raise SearchRadiusTooSmallError(
+                    "Search radius is smaller than SO radius"
+                )
             try:
                 SO_exists = part_props.compute_SO_radius_and_mass(
                     self.reference_density, physical_radius
