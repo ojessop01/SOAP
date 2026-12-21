@@ -1036,8 +1036,7 @@ class SingleProjectionProjectedApertureParticleData:
         """
         Helper function for calculating projected luminosity-weighted stellar inertia tensors
         """
-        mass = self.part_props.mass[self.part_props.types == 4]
-        position = self.part_props.position[self.part_props.types == 4]
+        position = self.part_props.position[self.part_props.shared.ptype_slices[4]]
 
         # self.stellar_luminosities correspond to bound particles within the
         # initial aperture. In the iterative case we want all bound, regardless

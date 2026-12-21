@@ -126,18 +126,47 @@ class SharedHaloParticleData:
         velocity = []
         types = []
         self.nr_part_of_type = []
+        self.ptype_slices = {}
+        offset = 0
+        centre = self.centre
+        centre_units = centre.units
+        centre_raw = centre.ndview
+        inclusive = self.inclusive
+
         for ptype in self.types_present:
-            in_halo = self.in_halo_mask(ptype)
-            mass.append(self.get_dataset(f"{ptype}/{mass_dataset(ptype)}")[in_halo])
-            pos = (
-                self.get_dataset(f"{ptype}/Coordinates")[in_halo, :]
-                - self.centre[None, :]
+            m_dset = self.get_dataset(f"{ptype}/{mass_dataset(ptype)}")
+            c_dset = self.get_dataset(f"{ptype}/Coordinates")
+            v_dset = self.get_dataset(f"{ptype}/Velocities")
+            if inclusive:
+                # Avoid allocating an all-True mask and copying every dataset twice
+                m_part = m_dset
+                c_part = c_dset
+                v_part = v_dset
+            else:
+                in_halo = self.in_halo_mask(ptype)
+                m_part = m_dset[in_halo]
+                c_part = c_dset[in_halo, :]
+                v_part = v_dset[in_halo, :]
+
+            # Shift coordinates to the halo centre in raw NumPy to avoid unyt array overhead
+            c_units = c_part.units
+            c_off = centre_raw if c_units is centre_units else centre.to_value(c_units)
+            pos_raw = c_part.ndview - c_off[None, :]
+            pos = unyt.unyt_array(
+                pos_raw,
+                units=c_units,
+                registry=c_units.registry,
+                bypass_validation=True,
             )
+            mass.append(m_part)
             position.append(pos)
-            velocity.append(self.get_dataset(f"{ptype}/Velocities")[in_halo, :])
-            nr_part = pos.shape[0]
-            types.append(int(ptype[-1]) * np.ones(nr_part, dtype=np.int32))
+            velocity.append(v_part)
+            nr_part = pos_raw.shape[0]
+            types.append(np.full(nr_part, int(ptype[-1]), dtype=np.int32))
             self.nr_part_of_type.append((ptype, nr_part))
+            # Record contiguous slice per particle type so callers avoid scanning self.types
+            self.ptype_slices[int(ptype[-1])] = slice(offset, offset + nr_part)
+            offset += nr_part
 
         self.mass = np.concatenate(mass)
         self.position = np.concatenate(position)
@@ -150,19 +179,31 @@ class SharedHaloParticleData:
         Distance of each particle from the halo centre.
         """
         pos = self.position
-        return np.sqrt(pos[:, 0] ** 2 + pos[:, 1] ** 2 + pos[:, 2] ** 2)
+        p = pos.ndview
+        r = np.sqrt(p[:, 0] * p[:, 0] + p[:, 1] * p[:, 1] + p[:, 2] * p[:, 2])
+        return unyt.unyt_array(
+            r, units=pos.units, registry=pos.units.registry, bypass_validation=True
+        )
 
     @lazy_property
     def softening(self) -> unyt.unyt_array:
         """
         Softening length of each particle.
         """
-        softening = []
+        # Fill contiguous per-species slices directly into one pre-allocated array
+        total = self.mass.shape[0]
+        first_ptype = self.nr_part_of_type[0][0]
+        soft_units = self.softening_of_parttype[first_ptype].units
+        out = np.empty(total, dtype=np.float64)
+        offset = 0
         for ptype, nr_part in self.nr_part_of_type:
-            softening.append(
-                np.ones(nr_part, dtype=np.float64) * self.softening_of_parttype[ptype]
-            )
-        return np.concatenate(softening)
+            s = self.softening_of_parttype[ptype]
+            val = float(s.value if s.units is soft_units else s.to_value(soft_units))
+            out[offset : offset + nr_part] = val
+            offset += nr_part
+        return unyt.unyt_array(
+            out, units=soft_units, registry=soft_units.registry, bypass_validation=True
+        )
 
     @lazy_property
     def radius_projx(self) -> unyt.unyt_array:
@@ -171,7 +212,11 @@ class SharedHaloParticleData:
         x axis.
         """
         pos = self.position
-        return np.sqrt(pos[:, 1] ** 2 + pos[:, 2] ** 2)
+        p = pos.ndview
+        r = np.sqrt(p[:, 1] * p[:, 1] + p[:, 2] * p[:, 2])
+        return unyt.unyt_array(
+            r, units=pos.units, registry=pos.units.registry, bypass_validation=True
+        )
 
     @lazy_property
     def radius_projy(self) -> unyt.unyt_array:
@@ -180,7 +225,11 @@ class SharedHaloParticleData:
         y axis.
         """
         pos = self.position
-        return np.sqrt(pos[:, 0] ** 2 + pos[:, 2] ** 2)
+        p = pos.ndview
+        r = np.sqrt(p[:, 0] * p[:, 0] + p[:, 2] * p[:, 2])
+        return unyt.unyt_array(
+            r, units=pos.units, registry=pos.units.registry, bypass_validation=True
+        )
 
     @lazy_property
     def radius_projz(self) -> unyt.unyt_array:
@@ -189,7 +238,11 @@ class SharedHaloParticleData:
         z axis.
         """
         pos = self.position
-        return np.sqrt(pos[:, 0] ** 2 + pos[:, 1] ** 2)
+        p = pos.ndview
+        r = np.sqrt(p[:, 0] * p[:, 0] + p[:, 1] * p[:, 1])
+        return unyt.unyt_array(
+            r, units=pos.units, registry=pos.units.registry, bypass_validation=True
+        )
 
     def fofid_of_particle(self, index: int) -> int:
         """
@@ -226,14 +279,27 @@ class SharedHaloParticleData:
         """
         satellite = []
         external = []
+        fofid_c_val = (
+            int(fofid_central.value)
+            if hasattr(fofid_central, "value")
+            else int(fofid_central)
+        )
+        inclusive = self.inclusive
+        halo_idx = self.index
         for ptype, _ in self.nr_part_of_type:
-            in_halo = self.in_halo_mask(ptype)
-            groupnr = self.get_dataset(f"{ptype}/GroupNr_bound")[in_halo]
-            bound_elsewhere = (groupnr >= 0) & (groupnr != self.index)
-            del groupnr
-            fofid = self.get_dataset(f"{ptype}/FOFGroupIDs")[in_halo]
-            same_fof = fofid == fofid_central
-            del fofid
+            groupnr_dset = self.get_dataset(f"{ptype}/GroupNr_bound").ndview
+            fofid_dset = self.get_dataset(f"{ptype}/FOFGroupIDs").ndview
+            # Skip copying full dataset when inclusive=True (all particles are kept)
+            if inclusive:
+                groupnr = groupnr_dset
+                fofid = fofid_dset
+            else:
+                in_halo = self.in_halo_mask(ptype)
+                groupnr = groupnr_dset[in_halo]
+                fofid = fofid_dset[in_halo]
+            # Particles bound to a different subhalo in the same vs. another FOF group
+            bound_elsewhere = (groupnr >= 0) & (groupnr != halo_idx)
+            same_fof = fofid == fofid_c_val
             satellite.append(bound_elsewhere & same_fof)
             external.append(bound_elsewhere & ~same_fof)
         self.is_bound_to_satellite = np.concatenate(satellite)
@@ -261,51 +327,113 @@ class SharedHaloParticleData:
         """
         if getattr(self, "have_mass_profile", False):
             return
+        r_units = self.radius.units
+        m_units = self.mass.units
+        mass_dtype = self.mass.dtype
+
         # add neutrinos
         if self.has_neutrinos:
-            numass = self.get_dataset("PartType6/Masses") * self.get_dataset(
-                "PartType6/Weights"
+            nu_m_dset = self.get_dataset("PartType6/Masses")
+            nu_w_dset = self.get_dataset("PartType6/Weights")
+            numass = nu_m_dset * nu_w_dset
+            nu_c = self.get_dataset("PartType6/Coordinates")
+            c_off = (
+                self.centre.ndview
+                if nu_c.units is self.centre.units
+                else self.centre.to_value(nu_c.units)
             )
-            pos = self.get_dataset("PartType6/Coordinates") - self.centre[None, :]
-            nur = np.sqrt(np.sum(pos**2, axis=1))
+            pos_raw = nu_c.ndview - c_off[None, :]
+            nur_raw = np.sqrt(
+                pos_raw[:, 0] * pos_raw[:, 0]
+                + pos_raw[:, 1] * pos_raw[:, 1]
+                + pos_raw[:, 2] * pos_raw[:, 2]
+            )
+            nur = unyt.unyt_array(
+                nur_raw,
+                units=nu_c.units,
+                registry=nu_c.units.registry,
+                bypass_validation=True,
+            )
             self.nu_mass = numass
             self.nu_radius = nur
-            self.nu_softening = (
-                np.ones_like(nur) * self.softening_of_parttype["PartType6"]
+            nu_soft = self.softening_of_parttype["PartType6"]
+            self.nu_softening = unyt.unyt_array(
+                np.full(nur_raw.shape, float(nu_soft.value), dtype=nur_raw.dtype),
+                units=nu_soft.units,
+                registry=nu_soft.units.registry,
+                bypass_validation=True,
             )
-            all_mass = np.concatenate([self.mass, numass / unyt.dimensionless])
-            all_r = np.concatenate([self.radius, nur])
+            numass_raw = (
+                numass.ndview if numass.units == m_units else numass.to_value(m_units)
+            )
+            nur_in_r = nur_raw if nu_c.units is r_units else nur.to_value(r_units)
+            all_mass_raw = np.concatenate((self.mass.ndview, numass_raw))
+            all_r_raw = np.concatenate((self.radius.ndview, nur_in_r))
         else:
-            all_mass = self.mass
-            all_r = self.radius
+            all_mass_raw = self.mass.ndview
+            all_r_raw = self.radius.ndview
 
-        # Sort by radius
-        order = np.argsort(all_r)
-        ordered_radius = all_r[order]
-        cumulative_mass = np.cumsum(all_mass[order], dtype=np.float64).astype(
-            self.mass.dtype
+        # Sort by radius in raw NumPy
+        order = np.argsort(all_r_raw)
+        ordered_radius_raw = all_r_raw[order]
+        cumulative_mass_raw = np.cumsum(all_mass_raw[order], dtype=np.float64).astype(
+            mass_dtype
         )
-        del all_mass, all_r
-        # add mean neutrino mass
-        cumulative_mass += (
-            cosmology["nu_density"] * 4.0 / 3.0 * np.pi * ordered_radius**3
+        del all_mass_raw, all_r_raw
+
+        # Add mean neutrino mass in raw NumPy
+        nu_rho_units = m_units / (r_units**3)
+        nu_rho = cosmology["nu_density"]
+        nu_rho_val = float(
+            nu_rho.value
+            if nu_rho.units == nu_rho_units
+            else nu_rho.to_value(nu_rho_units)
         )
-        # Determine FOF ID of object using the central non-neutrino particle
-        non_neutrino_order = order[order < self.radius.shape[0]]
-        fofid_central = self.fofid_of_particle(non_neutrino_order[0])
-        del order, non_neutrino_order
+        if nu_rho_val != 0.0:
+            cumulative_mass_raw = cumulative_mass_raw + (
+                nu_rho_val * (4.0 / 3.0) * np.pi
+            ) * (ordered_radius_raw**3)
+
+        # Determine FOF ID of object using the central non-neutrino particle without copying order
+        n_non_nu = self.radius.shape[0]
+        if not self.has_neutrinos:
+            central_idx = int(order[0])
+        else:
+            central_idx = 0
+            for idx_val in order:
+                if idx_val < n_non_nu:
+                    central_idx = int(idx_val)
+                    break
+        fofid_central = self.fofid_of_particle(central_idx)
+        del order
 
         # Compute density within radius of each particle.
-        # Will need to skip any at zero radius.
-        # Note that because of the definition of the halo centre, the first
-        # particle *should* be at r=0. We need to manually exclude it, in case round
-        # off error places it at a very small non-zero radius.
-        nskip = max(1, np.argmax(ordered_radius > 0.0 * ordered_radius.units))
-        self.ordered_radius = ordered_radius[nskip:]
-        self.cumulative_mass = cumulative_mass[nskip:]
-        self.nr_parts = len(self.ordered_radius)
-        self.density = self.cumulative_mass / (
-            4.0 / 3.0 * np.pi * self.ordered_radius**3
+        # Will need to skip any at zero radius (O(log N) binary search).
+        nskip = max(1, int(np.searchsorted(ordered_radius_raw, 0.0, side="right")))
+        ordered_radius_raw = ordered_radius_raw[nskip:]
+        cumulative_mass_raw = cumulative_mass_raw[nskip:]
+        density_raw = cumulative_mass_raw / (
+            (4.0 / 3.0 * np.pi) * (ordered_radius_raw**3)
+        )
+
+        self.ordered_radius = unyt.unyt_array(
+            ordered_radius_raw,
+            units=r_units,
+            registry=r_units.registry,
+            bypass_validation=True,
+        )
+        self.cumulative_mass = unyt.unyt_array(
+            cumulative_mass_raw,
+            units=m_units,
+            registry=m_units.registry,
+            bypass_validation=True,
+        )
+        self.nr_parts = len(ordered_radius_raw)
+        self.density = unyt.unyt_array(
+            density_raw,
+            units=nu_rho_units,
+            registry=r_units.registry,
+            bypass_validation=True,
         )
 
         # figure out which particles in the list are bound to a halo that is not the

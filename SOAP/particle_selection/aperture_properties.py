@@ -3527,34 +3527,23 @@ class ApertureParticleData:
         """
         Helper function for calculating stellar inertia tensors.
         """
-
-        # We mask because we want all bound stellar particles, regardless of the initial aperture. By
-        # iterating, we will deform the ellipsoid and we might need particles beyond the initial spherical
-        # aperture
-        mass = self.get_dataset("PartType4/Masses")[self.star_mask_all]
-        position = (
-            self.get_dataset("PartType4/Coordinates")[self.star_mask_all] - self.centre
-        )
-
+        sl = self.shared.ptype_slices[4]
         return get_inertia_tensor_mass_weighted(
-            mass, position, self.aperture_radius, **kwargs
+            self.shared.mass[sl],
+            self.shared.position[sl],
+            self.aperture_radius,
+            **kwargs,
         )
 
     def stellar_inertia_tensor_luminosity_weighted(self, **kwargs) -> unyt.unyt_array:
         """
         Helper function for calculating luminosity-weighted stellar inertia tensors.
         """
-
-        # We mask because we want all bound stellar particles, regardless of the initial aperture. By
-        # iterating, we will deform the ellipsoid and we might need particles beyond the initial spherical
-        # aperture
-        position = (
-            self.get_dataset("PartType4/Coordinates")[self.star_mask_all] - self.centre
-        )
-        luminosity = self.get_dataset("PartType4/Luminosities")[self.star_mask_all]
-
+        sl = self.shared.ptype_slices[4]
+        lum_dset = self.get_dataset("PartType4/Luminosities")
+        luminosity = lum_dset if self.inclusive else lum_dset[self.star_mask_all]
         return get_inertia_tensor_luminosity_weighted(
-            luminosity, position, self.aperture_radius, **kwargs
+            luminosity, self.shared.position[sl], self.aperture_radius, **kwargs
         )
 
     @lazy_property
@@ -3587,7 +3576,9 @@ class ApertureParticleData:
         """
         if self.Mstar == 0:
             return None
-        return self.stellar_inertia_tensor(max_iterations=1)
+        return get_inertia_tensor_mass_weighted(
+            self.mass_star, self.pos_star, self.aperture_radius, max_iterations=1
+        )
 
     @lazy_property
     def StellarInertiaTensorReducedNoniterative(self) -> unyt.unyt_array:
@@ -3597,7 +3588,13 @@ class ApertureParticleData:
         """
         if self.Mstar == 0:
             return None
-        return self.stellar_inertia_tensor(reduced=True, max_iterations=1)
+        return get_inertia_tensor_mass_weighted(
+            self.mass_star,
+            self.pos_star,
+            self.aperture_radius,
+            reduced=True,
+            max_iterations=1,
+        )
 
     @lazy_property
     def StellarInertiaTensorLuminosityWeighted(self) -> unyt.unyt_array:
@@ -3629,7 +3626,12 @@ class ApertureParticleData:
         """
         if self.Mstar == 0:
             return None
-        return self.stellar_inertia_tensor_luminosity_weighted(max_iterations=1)
+        return get_inertia_tensor_luminosity_weighted(
+            self.stellar_luminosities,
+            self.pos_star,
+            self.aperture_radius,
+            max_iterations=1,
+        )
 
     @lazy_property
     def StellarInertiaTensorReducedNoniterativeLuminosityWeighted(
@@ -3641,8 +3643,12 @@ class ApertureParticleData:
         """
         if self.Mstar == 0:
             return None
-        return self.stellar_inertia_tensor_luminosity_weighted(
-            reduced=True, max_iterations=1
+        return get_inertia_tensor_luminosity_weighted(
+            self.stellar_luminosities,
+            self.pos_star,
+            self.aperture_radius,
+            reduced=True,
+            max_iterations=1,
         )
 
     @lazy_property
