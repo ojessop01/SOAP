@@ -58,3 +58,19 @@ def test_read_rockstar_groupnr():
 
     # Compute group sizes
     nbound_from_grnr = psort.parallel_bincount(grnr, comm=comm)
+
+
+def test_read_group_file_large_ids(tmp_path):
+    """
+    Rockstar uses 64 bit integers for the halo IDs
+    """
+    halo_id = 2**31 + 5
+    columns = np.zeros((2, 46), dtype=np.int64)
+    columns[:, [0, 1, 45]] = [[1, 2, -1], [halo_id, halo_id + 1, halo_id + 2]]
+    filename = tmp_path / "parents_0000.0000.list"
+    np.savetxt(filename, columns, fmt="%d")
+
+    data = read_group_file(filename)
+    assert np.array_equal(data["ID"], [1, halo_id])
+    assert np.array_equal(data["DescID"], [2, halo_id + 1])
+    assert np.array_equal(data["PID"], [-1, halo_id + 2])

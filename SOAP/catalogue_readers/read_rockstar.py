@@ -57,14 +57,14 @@ def locate_files(basename):
 def read_group_file(filename):
     usecols = (0, 1, 5, 7, 8, 9, 10, 45)
     dtype = [
-        ("ID", "i4"),
-        ("DescID", "i4"),
+        ("ID", "i8"),
+        ("DescID", "i8"),
         ("Rvir", "f4"),
         ("Np", "i8"),
         ("X", "f4"),
         ("Y", "f4"),
         ("Z", "f4"),
-        ("PID", "i4"),
+        ("PID", "i8"),
     ]
     return np.genfromtxt(filename, usecols=usecols, dtype=dtype)
 
