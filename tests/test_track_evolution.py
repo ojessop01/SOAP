@@ -41,3 +41,28 @@ def test_track_missing_from_catalogue(tmp_path):
     assert np.array_equal(
         evolution[properties[2]], [[[1, 2, 3], [0, 0, 0]], [[1, 2, 3], [2, 4, 6]]]
     )
+
+
+def test_other_tracks_are_not_affected(tmp_path):
+    """
+    Check we get the correct properties for the subhalos which are in the
+    catalogue if some of the other subhalos we request are not
+    """
+    filename = str(tmp_path / "halo_properties_0000.hdf5")
+    track_ids = np.arange(1, 11)
+    with h5py.File(filename, "w") as file:
+        file.create_group("Header").attrs["Redshift"] = [0.0]
+        file["InputHalos/HBTplus/TrackId"] = track_ids
+        file["BoundSubhalo/TotalMass"] = 10.0 * track_ids
+
+    properties = ["InputHalos/HBTplus/TrackId", "BoundSubhalo/TotalMass"]
+    requested = np.array([0, 3, 5, 9, 20, 30])
+    # Catch deprecation warning from VirgoDC
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        _, evolution = get_SOAP_property_evolution([filename], requested, properties)
+    present = np.isin(requested, track_ids)
+    for name, factor in zip(properties, [1, 10]):
+        values = np.concatenate(evolution[name]).ravel()
+        assert np.array_equal(values[present], factor * requested[present])
+        assert np.all(values[~present] == 0)
