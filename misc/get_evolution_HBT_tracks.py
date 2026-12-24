@@ -72,11 +72,16 @@ def get_SOAP_property_evolution(SOAP_paths, TrackIDs_to_follow, properties):
             TrackIDs_to_follow, data["InputHalos/HBTplus/TrackId"]
         )
 
-        # Get the properties we want
+        # Get the properties we want. The values are zero for any subhalos which
+        # are not in this catalogue
+        found = order != -1
         for property in properties:
-            property_evolution[property].append(
-                [psort.fetch_elements(data[property], order, comm=comm)]
+            shape = (order.shape[0],) + data[property].shape[1:]
+            values = np.zeros(shape, dtype=data[property].dtype)
+            values[found] = psort.fetch_elements(
+                data[property], order[found], comm=comm
             )
+            property_evolution[property].append([values])
 
         if comm_rank == 0:
             print("DONE")
